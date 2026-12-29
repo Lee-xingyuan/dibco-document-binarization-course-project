@@ -682,6 +682,148 @@ def wolf_view(output_dir:Path,draw_local_statistics=True):
 
     print(f"wolf_view finished: ",datetime.now().strftime("%H:%M:%S"))
 
+def wolf_grid_exper():
+    """
+    Wolf多组实验
+    对于已完成的实验直接读取，只做未完成的实验
+    最后统一汇总指标和平均指标
+    """
+    print(f"<--- Now [wolf_grid_exper] started --->: ",datetime.now().strftime("%H:%M:%S"))
+
+    OUTPUT_DIR=ROOT/"results"/"wolf"
+    OUTPUT_DIR.mkdir(parents=True,exist_ok=True)
+
+    w_sizes=[15,23,31,39,47,55,63]
+    k_values=[
+        0.15,0.20,0.25,0.30,
+        0.35,0.40,0.45,0.50,
+    ]
+
+    all_metrics_dfs=[]
+    all_mean_metrics_dfs=[]
+
+    debug_count__=0
+    debug_expected_sonexpernumbers=(
+        len(w_sizes)*len(k_values)
+    )
+    debug_run_count=0
+    debug_load_count=0
+
+    for w_size_now in w_sizes:
+        for k_now in k_values:
+            packname=f"w{w_size_now}_k{k_now:g}"
+            wolf_out_dir=OUTPUT_DIR/packname
+
+            #做了一定的跳过已做的设计，不过只能用来加速重复的函数调用，所以不要随意中断！
+            records_path=wolf_out_dir/"records.csv"
+            metrics_path=wolf_out_dir/"metric_records.csv"
+            mean_metrics_path=wolf_out_dir/"mean_metrics.csv"
+            files_need_check=[
+                records_path,
+                metrics_path,
+                mean_metrics_path,
+            ]
+            finished_check=all(
+                path.is_file() for path in files_need_check
+            )
+            image_need_finished_check=all(
+                (
+                    wolf_out_dir/"image"
+                    /f"DIBCO2017_wolf_binary_{image_id:03d}.png"
+                ).is_file()
+                for image_id in image_ids
+            )
+            if finished_check and image_need_finished_check:
+                debug_action__="LOAD"
+                debug_load_count+=1
+            else:
+                debug_action__="RUN"
+                debug_run_count+=1
+                wolf_out_dir=wolf_exper(
+                    w_size=w_size_now,
+                    k=k_now,
+                    save_local_statistics=False,
+                )
+                wolf_view(
+                    output_dir=wolf_out_dir,
+                    draw_local_statistics=False,
+                )
+                eval_exper(
+                    output_dir=wolf_out_dir,
+                    method="wolf",
+                )
+
+            records_df=pd.read_csv(
+                wolf_out_dir/"records.csv"
+            )
+            metrics_df=pd.read_csv(
+                wolf_out_dir/"metric_records.csv"
+            )
+            mean_metrics_df=pd.read_csv(
+                wolf_out_dir/"mean_metrics.csv"
+            )
+            #因为wolf有自适应的M和s_max参数，所以需要把这些参数分别统计起来，也即将record和metric按照image_id合并
+            assert len(records_df)==len(image_ids)
+            assert len(metrics_df)==len(image_ids)
+            assert set(records_df["image_id"])==set(image_ids)
+            assert set(metrics_df["image_id"])==set(image_ids)
+            metrics_df_padded=metrics_df.merge(
+                records_df,
+                on="image_id",
+                how="inner", #按image_id内连接，类似sql
+                validate="one_to_one",
+            )
+            mean_metrics_df_padded=mean_metrics_df.assign( #平均指标统计M和s_max没意义，所以不用合并这两个参数
+                w_size=w_size_now,
+                k=k_now,
+            )
+            all_metrics_dfs.append(metrics_df_padded)
+            all_mean_metrics_dfs.append(mean_metrics_df_padded)
+
+            debug_count__+=1
+            print(f"[{debug_action__}](w_size={w_size_now},k={k_now}) ok, {debug_count__}/{debug_expected_sonexpernumbers}:",datetime.now().strftime("%H:%M:%S"))
+
+    #合并所有组
+    grid_metric_df=pd.concat(
+        all_metrics_dfs,
+        axis=0,
+        ignore_index=True,
+    )
+    grid_mean_metric_df=pd.concat(
+        all_mean_metrics_dfs,
+        axis=0,
+        ignore_index=True,
+    )
+    #针对中断、补做等可能导致的缺失和重复做检查
+    assert len(grid_metric_df)==(
+        len(w_sizes)*len(k_values)*len(image_ids)
+    )
+    assert len(grid_mean_metric_df)==(
+        len(w_sizes)*len(k_values)
+    )
+    assert not grid_metric_df.duplicated(
+        subset=["w_size","k","image_id"]
+    ).any()
+    assert not grid_mean_metric_df.duplicated(
+        subset=["w_size","k"]
+    ).any()
+    assert not grid_metric_df.isna().any().any()
+    assert not grid_mean_metric_df.isna().any().any()
+
+    grid_metric_df.to_csv(
+        OUTPUT_DIR/"grid_metrics.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+    grid_mean_metric_df.to_csv(
+        OUTPUT_DIR/"grid_mean_metrics.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+
+    assert debug_run_count+debug_load_count==debug_expected_sonexpernumbers
+    print(f"<<<- Now [wolf_grid_exper] finished, RUN={debug_run_count}, LOAD={debug_load_count}, TOTAL={debug_count__}/{debug_expected_sonexpernumbers} ->>>: ",datetime.now().strftime("%H:%M:%S"))
+
 
 
 def main():
@@ -720,20 +862,23 @@ def main():
 #     #     run_w_sizes=[55,63],
 #     # )
 # #---------------------------------------------
-    # Wolf 单组参数实验
-    wolf_out_dir=wolf_exper(
-        w_size=47,
-        k=0.20,
-        save_local_statistics=True,
-    )
-    wolf_view(
-        output_dir=wolf_out_dir,
-        draw_local_statistics=True,
-    )
-    eval_exper(
-        output_dir=wolf_out_dir,
-        method="wolf",
-    )
+#     # Wolf 单组参数实验
+#     wolf_out_dir=wolf_exper(
+#         w_size=47,
+#         k=0.20,
+#         save_local_statistics=True,
+#     )
+#     wolf_view(
+#         output_dir=wolf_out_dir,
+#         draw_local_statistics=True,
+#     )
+#     eval_exper(
+#         output_dir=wolf_out_dir,
+#         method="wolf",
+#     )
+
+    # Wolf 多组参数实验
+    wolf_grid_exper()
 
 if __name__=="__main__":
     main()
