@@ -21,6 +21,7 @@ import drawer as dw
 import otsu
 import sauvola
 import wolf
+import postprocess as pp
 
 ROOT=Path(__file__).resolve().parent.parent #获取项目根目录
 # print(ROOT)
@@ -824,7 +825,223 @@ def wolf_grid_exper():
     assert debug_run_count+debug_load_count==debug_expected_sonexpernumbers
     print(f"<<<- Now [wolf_grid_exper] finished, RUN={debug_run_count}, LOAD={debug_load_count}, TOTAL={debug_count__}/{debug_expected_sonexpernumbers} ->>>: ",datetime.now().strftime("%H:%M:%S"))
 
+# --------- 后处理部分 ----------
+# 前面的实验已经确定了各算法的最优参数
+RAW_RESULT_DIRS={
+    "otsu":ROOT/"results"/"otsu",
+    "sauvola":ROOT/"results"/"sauvola"/"w47_k0.2_R128",
+    "wolf":ROOT/"results"/"wolf"/"w31_k0.35",
+}
+def remove_small_components_exper(
+        method:str,
+        min_area:int,
+        connectivity_type=8,
+):
+    """
+    对指定算法的原始二值化结果进行小连通域去除
+    保存处理后的二值图，返回输出目录
+    """
+    print(f"rsce(method={method},min_area={min_area}) start: ",datetime.now().strftime("%H:%M:%S"))
+    assert method in RAW_RESULT_DIRS
+    INPUT_DIR=RAW_RESULT_DIRS[method]/"image"
+    OUTPUT_DIR=(
+        ROOT/"results"/"postprocess"
+        /"remove_small_components"
+        /method/f"area{min_area}"
+    )
+    IMAGE_DIR=OUTPUT_DIR/"image"
+    IMAGE_DIR.mkdir(parents=True,exist_ok=True)
+    for image_id in image_ids:
+        # 读取各算法直接得到的二值图
+        binary_filename=f"DIBCO2017_{method}_binary_{image_id:03d}.png"
+        binary_image=cv2.imread(
+            str(INPUT_DIR/binary_filename),
+            cv2.IMREAD_GRAYSCALE,
+        )
+        # 小连通域去除
+        result=pp.remove_small_components(
+            binary_image=binary_image,
+            min_area=min_area,
+            connectivity_type=connectivity_type,
+        )
+        cv2.imwrite(
+            str(IMAGE_DIR/binary_filename),
+            result,
+        )
 
+    print(f"rsce(method={method},min_area={min_area}) finished: ",datetime.now().strftime("%H:%M:%S"))
+    return OUTPUT_DIR
+
+def remove_small_components_grid_exper():
+    """
+    针对最小连通域min_area的选参对比试验
+    """
+    OUTPUT_DIR=(
+        ROOT/"results"/"postprocess"
+        /"remove_small_components"
+    )
+    OUTPUT_DIR.mkdir(parents=True,exist_ok=True)
+
+    methods=["otsu","sauvola","wolf"]
+    min_areas=[1,2,5,10,17,26,37,50]
+    connectivity_type=8
+
+    all_metrics_dfs=[]
+    all_mean_metrics_dfs=[]
+
+    debug_expected_count=len(methods)*len(min_areas)
+    debug_run_count=0
+    debug_load_count=0
+    for method in methods:
+        for min_area in min_areas:
+            if min_area==1: #实际上是直接用方法输出结果的原图
+                exper_dir=RAW_RESULT_DIRS[method]
+                debug_action="RAW"
+                debug_load_count+=1
+            else:
+                exper_dir=OUTPUT_DIR/method/f"area{min_area}"
+
+                files_need_check=[
+                    exper_dir/"metric_records.csv",
+                    exper_dir/"mean_metrics.csv",
+                ]
+                finished_check=all(
+                    path.is_file()
+                    for path in files_need_check
+                )
+                image_finished_check=all(
+                    (
+                        exper_dir/"image"
+                        /f"DIBCO2017_{method}_binary_{image_id:03d}.png"
+                    ).is_file()
+                    for image_id in image_ids
+                )
+                if finished_check and image_finished_check:
+                    debug_action="LOAD"
+                    debug_load_count+=1
+                else:
+                    debug_action="RUN"
+                    debug_run_count+=1
+
+                    exper_dir=remove_small_components_exper(
+                        method=method,
+                        min_area=min_area,
+                        connectivity_type=connectivity_type
+                    )
+                    eval_exper(
+                        output_dir=exper_dir,
+                        method=method,
+                        save_errormap=True,
+                    )
+
+            metrics_df=pd.read_csv(
+                exper_dir/"metric_records.csv"
+            )
+
+            mean_metrics_df=pd.read_csv(
+                exper_dir/"mean_metrics.csv"
+            )
+            assert len(metrics_df)==len(image_ids)
+            assert set(metrics_df["image_id"])==set(image_ids)
+            assert len(mean_metrics_df)==1
+            metrics_df_padded=metrics_df.assign(
+                method=method,
+                min_area=min_area,
+                connectivity_type=connectivity_type,
+            )
+            mean_metrics_df_padded=mean_metrics_df.assign(
+                method=method,
+                min_area=min_area,
+                connectivity_type=connectivity_type,
+            )
+            all_metrics_dfs.append(metrics_df_padded)
+            all_mean_metrics_dfs.append(mean_metrics_df_padded)
+
+            count=debug_run_count+debug_load_count
+            print(
+                f"[{debug_action}] "
+                f"method={method}, min_area={min_area}, "
+                f"{count}/{debug_expected_count}"
+            )
+
+    grid_metrics_df=pd.concat(
+        all_metrics_dfs,
+        axis=0,
+        ignore_index=True,
+    )
+    grid_mean_metrics_df=pd.concat(
+        all_mean_metrics_dfs,
+        axis=0,
+        ignore_index=True,
+    )
+    assert len(grid_metrics_df)==(
+        len(methods)*len(min_areas)*len(image_ids)
+    )
+    assert len(grid_mean_metrics_df)==(
+        len(methods)*len(min_areas)
+    )
+    assert not grid_metrics_df.duplicated(
+    subset=["method","min_area","image_id"]
+    ).any()
+    assert not grid_mean_metrics_df.duplicated(
+        subset=["method","min_area"]
+    ).any()
+    assert not grid_metrics_df.isna().any().any()
+    assert not grid_mean_metrics_df.isna().any().any()
+
+    #计算同一min_area下不同算法视为一组的指标均值
+    columns=[
+        "precision",
+        "recall",
+        "f_measure",
+        "psnr",
+        "drd",
+    ]
+    area_mean_metrics_df=(
+        grid_mean_metrics_df
+        .groupby("min_area",as_index=False)[columns]
+        .mean()
+    )
+    assert len(area_mean_metrics_df)==len(min_areas)
+
+    # 顺便统计前后指标差值
+    diff_columns=[
+        "fp","fn","f_measure","psnr","drd",
+    ]
+    raw_df=grid_metrics_df.loc[
+        grid_metrics_df["min_area"]==1,
+        ["method","image_id"]+diff_columns
+    ].copy()
+    grid_metrics_df=grid_metrics_df.merge(
+        raw_df,
+        on=["method","image_id"],
+        how="left",
+        suffixes=("","_raw"),
+        validate="many_to_one",
+    )
+    for column in diff_columns:
+        grid_metrics_df[f"delta_{column}"]=(
+            grid_metrics_df[column]-grid_metrics_df[f"{column}_raw"]
+        )
+
+    grid_metrics_df.to_csv(
+        OUTPUT_DIR/"grid_metrics.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+    grid_mean_metrics_df.to_csv(
+        OUTPUT_DIR/"grid_mean_metrics.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+    area_mean_metrics_df.to_csv(
+        OUTPUT_DIR/"area_mean_metrics.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+
+    assert debug_run_count+debug_load_count==debug_expected_count
+        
 
 def main():
 
@@ -877,8 +1094,13 @@ def main():
 #         method="wolf",
 #     )
 
-    # Wolf 多组参数实验
-    wolf_grid_exper()
+    # # Wolf 多组参数实验
+    # wolf_grid_exper()
+
+#---------------------------------------------------
+    # 后处理
+    # 最小连通域
+    remove_small_components_grid_exper()
 
 if __name__=="__main__":
     main()
