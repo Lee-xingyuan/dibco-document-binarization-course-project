@@ -1,0 +1,9 @@
+/.venv/
+/results/
+/数字图像处理结课实践测评（五个实践作业）.pdf
+/原比赛论文2017.pdf
+/原比赛论文ICDAR_2019_Competition_on_Document_Image_Binarization_DIBCO_2019.pdf
+
+# Python cache
+__pycache__/
+*.pyc

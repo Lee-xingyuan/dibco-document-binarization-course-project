@@ -1,0 +1,582 @@
+# CSU DIP Group14
+# Course project on document image binarization using the DIBCO benchmark.
+#
+#
+#
+#
+
+
+import cv2
+import numpy as np
+import matplotlib.pyplot as plt
+from pathlib import Path
+import pandas as pd
+from datetime import datetime
+
+import datasetInit as dsi
+import analysis as aly
+import metrics as ms
+import drawer as dw
+
+import otsu
+import sauvola
+
+ROOT=Path(__file__).resolve().parent.parent #获取项目根目录
+# print(ROOT)
+
+TRAIN_DATA_DIR=ROOT/"data"/"2017"
+
+
+
+image_ids=[]
+fg_hists=[] # 直方图
+bg_hists=[]
+ori_rgb_lists=[]
+ori_gray_lists=[]
+gt_lists=[]
+overall_hists=[]
+
+fg_hists_matrix=None
+bg_hists_matrix=None
+overall_hists_matrix=None
+overall_hists_matrix_norm=None
+
+def load_data():
+    """
+    读取数据，获得基础的直方图信息
+    注意这个函数目前只推荐运行一次!
+    """
+    # 初始化
+    image_ids.clear()
+    fg_hists.clear()
+    bg_hists.clear()
+    ori_rgb_lists.clear()
+    ori_gray_lists.clear()
+    gt_lists.clear()
+    overall_hists.clear()
+    global fg_hists_matrix #python局部定义默认是创建局部变量，导致全局变量未能如愿更新!!!!
+    global bg_hists_matrix
+    global overall_hists_matrix
+    global overall_hists_matrix_norm
+    fg_hists_matrix=None
+    bg_hists_matrix=None
+    overall_hists_matrix=None
+    overall_hists_matrix_norm=None
+
+    OUTPUT_DIR=ROOT/"results"/"initialization"
+    OUTPUT_DIR.mkdir(parents=True,exist_ok=True)
+
+    image_pairs_path=dsi.get_image_pairs_path(TRAIN_DATA_DIR)
+
+    for pair_p in image_pairs_path:
+        image_id=pair_p["image_id"]
+        ori_rgb,ori_gray,gt=dsi.load_image_pair(pair_p["ori_path"],pair_p["gt_path"])
+        ori_rgb_lists.append(ori_rgb)
+        ori_gray_lists.append(ori_gray)
+        gt_lists.append(gt)
+
+        fg_hist,bg_hist=aly.analyze_image_pairs(ori_gray,gt)
+        image_ids.append(image_id)
+        fg_hists.append(fg_hist)
+        bg_hists.append(bg_hist)
+        overall_hists.append(aly.get_single_hist(ori_gray))
+
+
+
+    fg_hists_matrix=np.stack(fg_hists,axis=0)
+    bg_hists_matrix=np.stack(bg_hists,axis=0)
+    overall_hists_matrix=np.stack(overall_hists,axis=0)
+    overall_hists_matrix_norm=aly.normalize_hist_matrix(overall_hists_matrix)
+
+    np.savez_compressed( #把像素直方图拼接成矩阵然后存储
+        OUTPUT_DIR/"DIBCO2017_histograms.npz",
+        image_ids=image_ids,
+        fg_hists_matrix=fg_hists_matrix,
+        bg_hists_matrix=bg_hists_matrix,
+    )
+    print("load_data finished: ",datetime.now().strftime("%H:%M:%S"))
+
+def initial_hist_view():
+    """
+    根据基本直方图信息，绘制直方图图表
+    """
+    OUTPUT_DIR=ROOT/"results"/"initialization"
+    OUTPUT_DIR.mkdir(parents=True,exist_ok=True)
+    for i in range(len(image_ids)):
+        image_id=image_ids[i]
+        ori_rgb=ori_rgb_lists[i]
+        ori_gray=ori_gray_lists[i]
+        gt=gt_lists[i]
+        data=[ori_rgb,ori_gray,gt]
+        titles=["Original","Grayscale","Ground Truth"]
+        filename=f"DIBCO2017_image{image_id:03d}.png"
+        save_path=OUTPUT_DIR/filename
+        dw.draw_three_image(images=data,titles=titles,save_path=save_path,axissetting="off")
+
+    over_norm_matrix,fg_norm_matrix,bg_norm_matrix=aly.normalize_hist_pairs(fg_hists_matrix,bg_hists_matrix)
+
+    for i in range(len(image_ids)):
+        image_id=image_ids[i]
+        data=[over_norm_matrix[i],fg_norm_matrix[i],bg_norm_matrix[i]]
+        titles=["Overall","Foreground","Background"]
+        filename=f"DIBCO2017_histogram_{image_id:03d}.png"
+        save_path=OUTPUT_DIR/filename
+        dw.draw_three_hist(
+            datas=data,
+            titles=titles,
+            save_path=save_path,
+            xlabel="Gray Level",
+            ylabel="Probability",
+            sharex=True,
+            sharey=False,
+        )
+    print("initial_hist_view finished: ",datetime.now().strftime("%H:%M:%S"))
+        
+
+def otsu_exper():
+    """
+    执行otsu算法，获取最优阈值，各阈值对应的类间方差信息，存储数据
+    返回阈值列表和类间方差矩阵
+    """
+    OUTPUT_DIR=ROOT/"results"/"otsu"
+    OUTPUT_DIR.mkdir(parents=True,exist_ok=True)
+    save_path_image=OUTPUT_DIR/"image"
+    save_path_image.mkdir(parents=True,exist_ok=True)
+    records=[]
+    thresholds=[]
+    variances=[]
+    for i in range(len(image_ids)):
+        image_id=image_ids[i]
+        lim,ro_list=otsu.otsu_information(overall_hists_matrix_norm[i])
+        binary_result=otsu.make_binary(ori_gray_lists[i],lim)
+        record={
+            "image_id":image_id,
+            "threshold":lim,
+            "variance":ro_list[lim],
+        }
+        records.append(record)
+        thresholds.append(lim)
+        variances.append(ro_list)
+        filename=f"DIBCO2017_otsu_binary_{image_id:03d}.png"
+        cv2.imwrite(str(save_path_image/filename),binary_result)
+
+    dw.save_csv(
+        data=records,
+        save_path=OUTPUT_DIR/"records.csv",
+    )
+
+    thresholds_array=np.asarray(thresholds)
+    variances_matrix=np.stack(variances,axis=0)
+    np.savez_compressed(
+        OUTPUT_DIR/"otsu_thresholds_variances.npz",
+        image_ids=image_ids,
+        thresholds=thresholds_array,
+        variances=variances_matrix,
+    )
+    print("otsu_exper finished: ",datetime.now().strftime("%H:%M:%S"))
+    return (thresholds_array,variances_matrix)
+
+def otsu_view(thresholds_array,variances_matrix):
+    OUTPUT_DIR=ROOT/"results"/"otsu"
+    OUTPUT_DIR.mkdir(parents=True,exist_ok=True)
+    THRESHOLD_DIR=OUTPUT_DIR/"threshold_view"
+    IMAGE_COMPARISON_DIR=OUTPUT_DIR/"image_comparison"
+    THRESHOLD_DIR.mkdir(parents=True,exist_ok=True)
+    IMAGE_COMPARISON_DIR.mkdir(parents=True,exist_ok=True)
+    # 绘制阈值选择图像
+    for i in range(len(image_ids)):
+        image_id=image_ids[i]
+        hist=overall_hists_matrix_norm[i]
+        threshold=thresholds_array[i]
+        variances=variances_matrix[i]
+        dw.special_draw_hist_and_variances_for_threshold(
+            image_id=image_id,
+            hist=hist,
+            threshold=threshold,
+            variances=variances,
+            save_path_parent=THRESHOLD_DIR,
+        )
+
+    # 绘制二值化结果图
+    for i in range(len(image_ids)):
+        image_id=image_ids[i]
+        threshold=thresholds_array[i]
+        otsu_filename=f"DIBCO2017_otsu_binary_{image_id:03d}.png"
+        otsu_image=cv2.imread(
+            str(OUTPUT_DIR/"image"/otsu_filename),
+            cv2.IMREAD_GRAYSCALE,
+        )
+        ori=ori_gray_lists[i]
+        gt=gt_lists[i]
+        data=[ori,otsu_image,gt]
+        titles=[
+            "Grayscale",
+            f"Otsu(T={threshold})",
+            "Ground Truth",
+        ]
+        filename=f"DIBCO2017_otsu_comparison_{image_id:03d}.png"
+        save_path=IMAGE_COMPARISON_DIR/filename
+        dw.draw_three_image(
+            images=data,
+            titles=titles,
+            save_path=save_path,
+            interpolationsetting="nearest",
+        )
+
+    print("otsu_view finished: ",datetime.now().strftime("%H:%M:%S"))
+
+def eval_exper(
+        output_dir:Path, #某组实验的结果目录
+        method:str,
+        dataset_name="DIBCO2017", #数据集名称，用于构造文件名
+        save_errormap=True, #是否保存误差图
+):
+    assert output_dir.is_dir()
+    OUTPUT_DIR=output_dir
+    OUTPUT_DIR.mkdir(parents=True,exist_ok=True)
+    IMAGE_DIR=OUTPUT_DIR/"image"
+    IMAGE_DIR.mkdir(parents=True,exist_ok=True)
+    ERROR_MAP_DIR=OUTPUT_DIR/"errormap"
+    if save_errormap:
+        ERROR_MAP_DIR.mkdir(parents=True,exist_ok=True)
+
+    metric_records=[]
+
+    for i in range(len(image_ids)):
+        image_id=image_ids[i]
+        binary_filename=(
+            f"{dataset_name}_{method}_binary_{image_id:03d}.png"
+        )
+        pred=cv2.imread(
+            str(IMAGE_DIR/binary_filename),
+            cv2.IMREAD_GRAYSCALE,
+        )
+        gt=gt_lists[i]
+
+        #评测各种指标；如果要加指标请修改metric对应函数
+        metric_dict=ms.eval_pair(pred,gt)
+        metric_record={ #加上id信息
+            "image_id":image_id,
+            **metric_dict,
+        }
+        metric_records.append(metric_record)
+
+        if save_errormap: #if需要errormap...
+            assert ERROR_MAP_DIR.is_dir() #存在且是目录
+            error_image_rgb=ms.get_error_imagematrix(pred,gt)
+            error_image_bgr=cv2.cvtColor(error_image_rgb,cv2.COLOR_RGB2BGR)
+            error_image_bgr_filename=(
+                f"{dataset_name}_{method}_errormap_{image_id:03d}.png"
+            )
+            cv2.imwrite(str(ERROR_MAP_DIR/error_image_bgr_filename),error_image_bgr)
+
+    df=dw.save_csv(
+        data=metric_records,
+        save_path=OUTPUT_DIR/"metric_records.csv",
+    )
+    columns=["precision","recall","f_measure","psnr","drd"] #要计算平均指标的键，有新指标记得往这里加
+    mean_metrics_df=df[columns].mean().to_frame().T
+    mean_metrics_df.to_csv( #平均指标数据
+        OUTPUT_DIR/"mean_metrics.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+    print(f"eval_exper(method={str(method)} , dir={str(output_dir)}) finished: ",datetime.now().strftime("%H:%M:%S"))
+    return (df,mean_metrics_df)
+
+def sauvola_exper(w_size,k,R=128,save_local_statistics=True):
+    """
+    做实验，并保存数据和绘图
+    """
+    assert w_size%2==1 #w_size必须为奇数!!!!
+
+    packname=f"w{w_size}_k{k:g}_R{R:g}"
+    OUTPUT_DIR=ROOT/"results"/"sauvola"/packname
+    OUTPUT_DIR.mkdir(parents=True,exist_ok=True)
+    IMAGE_DIR = OUTPUT_DIR / "image"
+    IMAGE_DIR.mkdir(parents=True, exist_ok=True)
+    if save_local_statistics:
+        LOCAL_STATISTICS_DATA_DIR=OUTPUT_DIR/"local_statistics_data"
+        LOCAL_STATISTICS_DATA_DIR.mkdir(parents=True,exist_ok=True)
+
+
+    records=[]
+
+    for i in range(len(image_ids)):
+        image_id=image_ids[i]
+        gray=ori_gray_lists[i]
+        gt=gt_lists[i]
+        mean_matrix,std_matrix,threshold_matrix=sauvola.sauvola(gray,w_size,k,R)
+
+        binary_result=sauvola.make_binary(gray,threshold_matrix)
+        # 保存二值化结果图
+        binary_filename=f"DIBCO2017_sauvola_binary_{image_id:03d}.png" 
+        cv2.imwrite(str(IMAGE_DIR/binary_filename),binary_result)
+        #保存必要的参数和指标等，最后会存为csv表；以后有新的参数可以加入这个接口
+        records.append(
+            {
+                "image_id":image_id,
+                "w_size":w_size,
+                "k":k,
+                "R":R,
+            }
+        )
+
+        #保存sauvola方法直接产出的数据
+        if save_local_statistics:
+            assert LOCAL_STATISTICS_DATA_DIR.is_dir()
+            statistics_filename=f"DIBCO2017_statistics_{image_id:03d}.npz"
+            np.savez_compressed(
+                LOCAL_STATISTICS_DATA_DIR/statistics_filename,
+                image_id=image_id,
+                mean=mean_matrix,
+                std=std_matrix,
+                threshold=threshold_matrix,
+            )
+
+    #保存基本参数和指标信息为csv
+    df=dw.save_csv(
+        data=records,
+        save_path=OUTPUT_DIR/"records.csv",
+    )
+
+    print(f"sauvola_exper(w_size={w_size},k={k},R={R}) finished: ",datetime.now().strftime("%H:%M:%S"))
+    return OUTPUT_DIR
+
+def sauvola_view(output_dir:Path,draw_local_statistics=True):
+    """
+    读取某组sauvola实验结果
+    绘制图像
+    """
+    OUTPUT_DIR=output_dir
+    OUTPUT_DIR.mkdir(parents=True,exist_ok=True)
+    IMAGE_DIR = OUTPUT_DIR / "image"
+    IMAGE_DIR.mkdir(parents=True, exist_ok=True)
+    IMAGE_COMPARISON_DIR=OUTPUT_DIR/"image_comparison"
+    IMAGE_COMPARISON_DIR.mkdir(parents=True,exist_ok=True)
+
+    LOCAL_STATISTICS_DATA_DIR=OUTPUT_DIR/"local_statistics_data" #注意这里data_dir不由view函数负责
+    if draw_local_statistics:
+        LOCAL_STATISTICS_VIEW_DIR=OUTPUT_DIR/"local_statistics_view"
+        LOCAL_STATISTICS_VIEW_DIR.mkdir(parents=True,exist_ok=True)
+
+    #读取records.csv，并设置以image_id为索引方便访问
+    df=pd.read_csv(OUTPUT_DIR/"records.csv")
+    df=df.set_index("image_id")
+
+    for i in range(len(image_ids)):
+        image_id=image_ids[i]
+        gray=ori_gray_lists[i]
+        gt=gt_lists[i]
+
+        # 以后有新的参数都可以在这里插入新代码
+        w_size=df.loc[image_id,"w_size"]
+        k=df.loc[image_id,"k"]
+        R=df.loc[image_id,"R"]
+
+        # 读取sauvola方法产出的各种局部统计量
+        if draw_local_statistics:
+            assert LOCAL_STATISTICS_DATA_DIR.is_dir()
+            statistics_npz_filename=f"DIBCO2017_statistics_{image_id:03d}.npz"
+            statistics_npz_path=LOCAL_STATISTICS_DATA_DIR/statistics_npz_filename
+            with np.load(statistics_npz_path) as st_data:
+                mean_matrix=st_data["mean"]
+                std_matrix=st_data["std"]
+                threshold_matrix=st_data["threshold"]
+
+        #读取sauvola产出的二值图
+        binary_filename=f"DIBCO2017_sauvola_binary_{image_id:03d}.png" 
+        binary_path=IMAGE_DIR/binary_filename
+        binary_image=cv2.imread(
+            str(binary_path),
+            cv2.IMREAD_GRAYSCALE,
+        )
+
+        #sauvola局部统计量可视化图(mean,std,threshold)
+        if draw_local_statistics:
+            assert LOCAL_STATISTICS_VIEW_DIR.is_dir()
+            local_statistics_filename=f"DIBCO2017_statistics_{image_id:03d}.png"
+            dw.special_draw_local_statistics(
+                mean_matrix=mean_matrix,
+                std_matrix=std_matrix,
+                threshold_matrix=threshold_matrix,
+                image_id=image_id,
+                w_size=w_size,
+                k=k,
+                R=R,
+                save_path=LOCAL_STATISTICS_VIEW_DIR/local_statistics_filename
+            )
+
+        #绘制ori_gray,sauvola_pred,gt三联图
+        comparison_filename=f"DIBCO2017_sauvola_comparison_{image_id:03d}.png"
+        dw.draw_three_image(
+            images=[gray,binary_image,gt],
+            titles=[
+                "Grayscale",
+                f"Sauvola(w={w_size},k={k:g},R={R:g})",
+                "Ground Truth",
+            ],
+            save_path=IMAGE_COMPARISON_DIR/comparison_filename,
+            interpolationsetting="nearest",
+        )
+
+    print(f"sauvola_view finished: ",datetime.now().strftime("%H:%M:%S"))
+
+def sauvola_grid_exper(run_w_sizes=None):
+    """
+    sauvola多组参数实验
+    不会输出局部统计数据在本机目录
+    可以指定参数子集，但是要求不在当次实验范围但在总范围list里的参数组必须有数据
+    """
+    print(f"<--- Now [sauvola_grid_exper] started --->: ",datetime.now().strftime("%H:%M:%S"))
+
+    OUTPUT_DIR=ROOT/"results"/"sauvola"
+    OUTPUT_DIR.mkdir(parents=True,exist_ok=True)
+
+    w_sizes=[15,23,31,39,47,55,63]
+    k_values=[0.10,0.15,0.20,0.25,0.30]
+    R=128
+
+    if run_w_sizes is None:
+        run_w_sizes=w_sizes
+
+    assert set(run_w_sizes).issubset(set(w_sizes))
+
+    debug_count__=0
+    debug_expected_sonexpernumbers=len(w_sizes)*len(k_values)
+    assert debug_expected_sonexpernumbers>0
+
+    all_metrics_dfs=[]
+    all_mean_metrics_dfs=[]
+
+    for w_size_now in w_sizes:
+        for k_now in k_values:
+            #如果参数是指定的参数，那么就做，否则直接读取
+            if w_size_now in run_w_sizes:
+                debug_action__="RUN"
+                # Sauvola
+                sauvola_out_dir=sauvola_exper(
+                    w_size=w_size_now,
+                    k=k_now,
+                    R=R,
+                    save_local_statistics=False,
+                )
+                sauvola_view(
+                    output_dir=sauvola_out_dir,
+                    draw_local_statistics=False,
+                )
+                metrics_df,mean_metrics_df=eval_exper(
+                    output_dir=sauvola_out_dir,
+                    method="sauvola",
+                )
+            else:
+                debug_action__="LOAD"
+                packname=f"w{w_size_now}_k{k_now:g}_R{R:g}"
+                sauvola_out_dir=OUTPUT_DIR/packname
+                assert sauvola_out_dir.is_dir()
+                assert (sauvola_out_dir/"metric_records.csv").is_file()
+                assert (sauvola_out_dir/"mean_metrics.csv").is_file()
+                metrics_df=pd.read_csv(
+                    sauvola_out_dir/"metric_records.csv"
+                )
+                mean_metrics_df=pd.read_csv(
+                    sauvola_out_dir/"mean_metrics.csv"
+                )
+            #把收集的指标信息额外汇总一下
+            metrics_df_padded=metrics_df.assign( #添加上参数信息，生成新的dataframe
+                w_size=w_size_now,
+                k=k_now,
+                R=R,
+            )
+            mean_metrics_df_padded=mean_metrics_df.assign(
+                w_size=w_size_now,
+                k=k_now,
+                R=R,
+            )
+            all_metrics_dfs.append(metrics_df_padded)
+            all_mean_metrics_dfs.append(mean_metrics_df_padded)
+
+            debug_count__+=1
+            print(f"[{debug_action__}](w_size={w_size_now},k={k_now},R={R}) ok, {debug_count__}/{debug_expected_sonexpernumbers}:",datetime.now().strftime("%H:%M:%S"))
+
+    #实验完毕
+    #把收集到的dataframe拼接在一起
+    grid_metric_df=pd.concat(
+        all_metrics_dfs,
+        axis=0,
+        ignore_index=True,
+    )
+    grid_mean_metric_df=pd.concat(
+        all_mean_metrics_dfs,
+        axis=0,
+        ignore_index=True,
+    )
+
+    #为了保证新做实验和旧实验的兼容，这里必须要检查一下数据完整性和不重复性
+    assert len(grid_metric_df)==(
+        len(w_sizes)*len(k_values)*len(image_ids)
+    )
+    assert len(grid_mean_metric_df)==(
+        len(w_sizes)*len(k_values)
+    )
+    assert not grid_metric_df.duplicated(
+        subset=["w_size","k","R","image_id"]
+    ).any()
+
+    assert not grid_mean_metric_df.duplicated(
+        subset=["w_size","k","R"]
+    ).any()
+
+    #无论新实验旧实验，这里的指标汇总都会重新输出，避免可能的繁琐的维护
+    grid_metric_df.to_csv(
+        OUTPUT_DIR/"grid_metrics.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+    grid_mean_metric_df.to_csv(
+        OUTPUT_DIR/"grid_mean_metrics.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+
+    print(f"<<<- Now [sauvola_grid_exper] finished, {debug_count__}/{debug_expected_sonexpernumbers} in total ->>>: ",datetime.now().strftime("%H:%M:%S"))
+
+def main():
+    load_data()
+    # initial_hist_view()
+
+    # # Otsu
+    # thresholds_array,variances_matrix=otsu_exper()
+    # otsu_view(thresholds_array,variances_matrix)
+
+    # eval_exper(
+    #     output_dir=ROOT/"results"/"otsu",
+    #     method="otsu",
+    # )
+
+    # # Sauvola 初始单组实验
+    # sauvola_out_dir=sauvola_exper(
+    #     w_size=31,
+    #     k=0.2,
+    #     R=128
+    # )
+    # sauvola_view(sauvola_out_dir)
+
+    # eval_exper(
+    #     output_dir=sauvola_out_dir,
+    #     method="sauvola",
+    # )
+
+    # # Sauvola 多组参数实验及统计评估
+    # sauvola_grid_exper()
+
+    # Sauvola 实验补做(记得注释掉多余实验)
+    sauvola_grid_exper(
+        run_w_sizes=[55,63],
+    )
+
+
+if __name__=="__main__":
+    main()
+
+# CSU DIP Group14
