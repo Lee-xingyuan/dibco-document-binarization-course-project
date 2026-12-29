@@ -159,13 +159,11 @@ def special_draw_local_statistics(
         std_matrix,
         threshold_matrix,
         image_id,
-        w_size,
-        k,
-        R,
+        method_title, #这个参数传入要严格按照形如"Sauvola(w={w_size},k={k:g},R={R:g})"的格式
         save_path,
 ):
     """
-    用来给sauvola绘制局部统计量可视化图的函数
+    用来绘制局部统计量可视化图的函数
     绘制包括局部mean、std、threshold
     """
     fig,axes=plt.subplots(
@@ -228,7 +226,7 @@ def special_draw_local_statistics(
 
     fig.suptitle( #总标题
         f"DIBCO2017 - Image{image_id:03d} | "
-        f"Sauvola(w={w_size},k={k:g},R={R:g})",
+        f"{method_title}",
         fontsize=14
     )
 

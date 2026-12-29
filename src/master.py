@@ -20,6 +20,7 @@ import drawer as dw
 
 import otsu
 import sauvola
+import wolf
 
 ROOT=Path(__file__).resolve().parent.parent #获取项目根目录
 # print(ROOT)
@@ -401,9 +402,7 @@ def sauvola_view(output_dir:Path,draw_local_statistics=True):
                 std_matrix=std_matrix,
                 threshold_matrix=threshold_matrix,
                 image_id=image_id,
-                w_size=w_size,
-                k=k,
-                R=R,
+                method_title=f"Sauvola(w={w_size},k={k:g},R={R:g})",
                 save_path=LOCAL_STATISTICS_VIEW_DIR/local_statistics_filename
             )
 
@@ -541,40 +540,200 @@ def sauvola_grid_exper(run_w_sizes=None):
 
     print(f"<<<- Now [sauvola_grid_exper] finished, {debug_count__}/{debug_expected_sonexpernumbers} in total ->>>: ",datetime.now().strftime("%H:%M:%S"))
 
-def main():
-    load_data()
-    # initial_hist_view()
+def wolf_exper(w_size,k,save_local_statistics=True):
+    """
+    执行wolf单组实验，保存二值化结果、指标，以及可选的局部统计量
+    """
+    assert w_size%2==1 #w_size必须为奇数!!!!
 
-    # # Otsu
-    # thresholds_array,variances_matrix=otsu_exper()
-    # otsu_view(thresholds_array,variances_matrix)
+    packname=f"w{w_size}_k{k:g}"
+    OUTPUT_DIR=ROOT/"results"/"wolf"/packname
+    OUTPUT_DIR.mkdir(parents=True,exist_ok=True)
+    IMAGE_DIR = OUTPUT_DIR / "image"
+    IMAGE_DIR.mkdir(parents=True, exist_ok=True)
+    if save_local_statistics:
+        LOCAL_STATISTICS_DATA_DIR=OUTPUT_DIR/"local_statistics_data"
+        LOCAL_STATISTICS_DATA_DIR.mkdir(parents=True,exist_ok=True)
 
-    # eval_exper(
-    #     output_dir=ROOT/"results"/"otsu",
-    #     method="otsu",
-    # )
 
-    # # Sauvola 初始单组实验
-    # sauvola_out_dir=sauvola_exper(
-    #     w_size=31,
-    #     k=0.2,
-    #     R=128
-    # )
-    # sauvola_view(sauvola_out_dir)
+    records=[]
 
-    # eval_exper(
-    #     output_dir=sauvola_out_dir,
-    #     method="sauvola",
-    # )
+    for i in range(len(image_ids)):
+        image_id=image_ids[i]
+        gray=ori_gray_lists[i]
+        gt=gt_lists[i]
+        mean_matrix,std_matrix,threshold_matrix,M,s_max=wolf.wolf(gray,w_size,k)
 
-    # # Sauvola 多组参数实验及统计评估
-    # sauvola_grid_exper()
+        binary_result=wolf.make_binary(gray,threshold_matrix)
+        # 保存二值化结果图
+        binary_filename=f"DIBCO2017_wolf_binary_{image_id:03d}.png" 
+        cv2.imwrite(str(IMAGE_DIR/binary_filename),binary_result)
+        #保存必要的参数和指标等，最后会存为csv表；以后有新的参数可以加入这个接口
+        records.append(
+            {
+                "image_id":image_id,
+                "w_size":w_size,
+                "k":k,
+                "M":M,
+                "s_max":s_max,
+            }
+        )
 
-    # Sauvola 实验补做(记得注释掉多余实验)
-    sauvola_grid_exper(
-        run_w_sizes=[55,63],
+        #保存方法直接产出的数据
+        if save_local_statistics:
+            assert LOCAL_STATISTICS_DATA_DIR.is_dir()
+            statistics_filename=f"DIBCO2017_statistics_{image_id:03d}.npz"
+            np.savez_compressed(
+                LOCAL_STATISTICS_DATA_DIR/statistics_filename,
+                image_id=image_id,
+                mean=mean_matrix,
+                std=std_matrix,
+                threshold=threshold_matrix,
+            )
+
+    #保存基本参数和指标信息为csv
+    df=dw.save_csv(
+        data=records,
+        save_path=OUTPUT_DIR/"records.csv",
     )
 
+    print(f"wolf_exper(w_size={w_size},k={k}) finished: ",datetime.now().strftime("%H:%M:%S"))
+    return OUTPUT_DIR
+
+
+def wolf_view(output_dir:Path,draw_local_statistics=True):
+    """
+    读取某组wolf实验结果
+    绘制局部统计量和二值化对比图
+    """
+    OUTPUT_DIR=output_dir
+    OUTPUT_DIR.mkdir(parents=True,exist_ok=True)
+    IMAGE_DIR = OUTPUT_DIR / "image"
+    IMAGE_DIR.mkdir(parents=True, exist_ok=True)
+    IMAGE_COMPARISON_DIR=OUTPUT_DIR/"image_comparison"
+    IMAGE_COMPARISON_DIR.mkdir(parents=True,exist_ok=True)
+
+    LOCAL_STATISTICS_DATA_DIR=OUTPUT_DIR/"local_statistics_data" #注意这里data_dir不由view函数负责
+    if draw_local_statistics:
+        LOCAL_STATISTICS_VIEW_DIR=OUTPUT_DIR/"local_statistics_view"
+        LOCAL_STATISTICS_VIEW_DIR.mkdir(parents=True,exist_ok=True)
+
+    #读取records.csv，并设置以image_id为索引方便访问
+    df=pd.read_csv(OUTPUT_DIR/"records.csv")
+    df=df.set_index("image_id")
+
+    for i in range(len(image_ids)):
+        image_id=image_ids[i]
+        gray=ori_gray_lists[i]
+        gt=gt_lists[i]
+
+        # 以后有新的参数都可以在这里插入新代码
+        w_size=df.loc[image_id,"w_size"]
+        k=df.loc[image_id,"k"]
+        M=df.loc[image_id,"M"]
+        s_max=df.loc[image_id,"s_max"]
+
+        # 读取wolf方法产出的各种局部统计量
+        if draw_local_statistics:
+            assert LOCAL_STATISTICS_DATA_DIR.is_dir()
+            statistics_npz_filename=f"DIBCO2017_statistics_{image_id:03d}.npz"
+            statistics_npz_path=LOCAL_STATISTICS_DATA_DIR/statistics_npz_filename
+            with np.load(statistics_npz_path) as st_data:
+                mean_matrix=st_data["mean"]
+                std_matrix=st_data["std"]
+                threshold_matrix=st_data["threshold"]
+
+        #读取wolf产出的二值图
+        binary_filename=f"DIBCO2017_wolf_binary_{image_id:03d}.png" 
+        binary_path=IMAGE_DIR/binary_filename
+        binary_image=cv2.imread(
+            str(binary_path),
+            cv2.IMREAD_GRAYSCALE,
+        )
+
+        #wolf局部统计量可视化图(mean,std,threshold)
+        if draw_local_statistics:
+            assert LOCAL_STATISTICS_VIEW_DIR.is_dir()
+            local_statistics_filename=f"DIBCO2017_statistics_{image_id:03d}.png"
+            method_title=(
+                f"Wolf(w={w_size},k={k:g},M={M:g},s_max={s_max:.2f})"
+            )
+            dw.special_draw_local_statistics(
+                mean_matrix=mean_matrix,
+                std_matrix=std_matrix,
+                threshold_matrix=threshold_matrix,
+                image_id=image_id,
+                method_title=method_title,
+                save_path=LOCAL_STATISTICS_VIEW_DIR/local_statistics_filename
+            )
+
+        #绘制ori_gray,pred,gt三联图
+        comparison_filename=f"DIBCO2017_wolf_comparison_{image_id:03d}.png"
+        dw.draw_three_image(
+            images=[gray,binary_image,gt],
+            titles=[
+                "Grayscale",
+                f"Wolf(w={w_size},k={k:g})",
+                "Ground Truth",
+            ],
+            save_path=IMAGE_COMPARISON_DIR/comparison_filename,
+            interpolationsetting="nearest",
+        )
+
+    print(f"wolf_view finished: ",datetime.now().strftime("%H:%M:%S"))
+
+
+
+def main():
+
+    # Attention!下面是各阶段的函数调用，请根据需要注释掉无关函数调用减少资源消耗
+    load_data()
+# #---------------------------------------------
+#     # 绘制原始图片
+#     initial_hist_view()
+# #---------------------------------------------
+#     # Otsu
+#     thresholds_array,variances_matrix=otsu_exper()
+#     otsu_view(thresholds_array,variances_matrix)
+#     eval_exper(
+#         output_dir=ROOT/"results"/"otsu",
+#         method="otsu",
+#     )
+# #---------------------------------------------
+#     # Sauvola 初始单组实验
+#     sauvola_out_dir=sauvola_exper(
+#         w_size=31,
+#         k=0.2,
+#         R=128
+#     )
+#     sauvola_view(sauvola_out_dir)
+#     eval_exper(
+#         output_dir=sauvola_out_dir,
+#         method="sauvola",
+#     )
+
+#     # Sauvola 多组参数实验及统计评估
+#     sauvola_grid_exper()
+
+#     # # Sauvola 实验补做(记得注释掉多余实验)
+#     # sauvola_grid_exper(
+#     #     run_w_sizes=[55,63],
+#     # )
+# #---------------------------------------------
+    # Wolf 单组参数实验
+    wolf_out_dir=wolf_exper(
+        w_size=47,
+        k=0.20,
+        save_local_statistics=True,
+    )
+    wolf_view(
+        output_dir=wolf_out_dir,
+        draw_local_statistics=True,
+    )
+    eval_exper(
+        output_dir=wolf_out_dir,
+        method="wolf",
+    )
 
 if __name__=="__main__":
     main()
