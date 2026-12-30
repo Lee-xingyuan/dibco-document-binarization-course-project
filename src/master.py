@@ -832,6 +832,28 @@ RAW_RESULT_DIRS={
     "sauvola":ROOT/"results"/"sauvola"/"w47_k0.2_R128",
     "wolf":ROOT/"results"/"wolf"/"w31_k0.35",
 }
+CLOSING_CONFIGS={
+    "cross3":{
+        "kernel_size":3,
+        "kernel_shape":cv2.MORPH_CROSS,
+        "iterations":1,
+    },
+    "rect3":{
+        "kernel_size":3,
+        "kernel_shape":cv2.MORPH_RECT,
+        "iterations":1,
+    },
+    "cross5":{
+        "kernel_size":5,
+        "kernel_shape":cv2.MORPH_CROSS,
+        "iterations":1,
+    },
+    "rect5":{
+        "kernel_size":5,
+        "kernel_shape":cv2.MORPH_RECT,
+        "iterations":1,
+    },
+}
 def remove_small_components_exper(
         method:str,
         min_area:int,
@@ -876,6 +898,8 @@ def remove_small_components_grid_exper():
     """
     针对最小连通域min_area的选参对比试验
     """
+    print(f"<-- Now REMOVE_SC_GRID started -->",datetime.now().strftime("%H:%M:%S"))
+
     OUTPUT_DIR=(
         ROOT/"results"/"postprocess"
         /"remove_small_components"
@@ -1041,7 +1065,969 @@ def remove_small_components_grid_exper():
     )
 
     assert debug_run_count+debug_load_count==debug_expected_count
+    print(f"<<- Now REMOVE_SC_GRID finished (RUN={debug_run_count},LOAD={debug_load_count},TOTAL={debug_run_count+debug_load_count})->>",datetime.now().strftime("%H:%M:%S"))
         
+def repair_broken_strokes_exper(
+        method:str,
+        config_name:str,
+):
+    """
+    对指定算法的原始二值图执行闭运算
+    保存处理结果并返回输出目录
+    """
+    assert method in RAW_RESULT_DIRS
+    assert config_name in CLOSING_CONFIGS
+
+    config=CLOSING_CONFIGS[config_name]
+    INPUT_DIR=RAW_RESULT_DIRS[method]/"image"
+    OUTPUT_DIR=(
+        ROOT/"results"/"postprocess"
+        /"repair_broken_strokes"
+        /method/config_name
+    )
+    IMAGE_DIR=OUTPUT_DIR/"image"
+    IMAGE_DIR.mkdir(parents=True,exist_ok=True)
+
+    for image_id in image_ids:
+        binary_filename=f"DIBCO2017_{method}_binary_{image_id:03d}.png"
+        binary_image=cv2.imread(
+            str(INPUT_DIR/binary_filename),
+            cv2.IMREAD_GRAYSCALE,
+        )
+        
+        result=pp.repair_broken_strokes(
+            binary_image=binary_image,
+            **config,
+        )
+        cv2.imwrite(
+            str(IMAGE_DIR/binary_filename),
+            result,
+        )
+
+    return OUTPUT_DIR
+
+def repair_broken_strokes_grid_exper():
+    print(f"<-- Now REPAIR_BS_GRID started -->",datetime.now().strftime("%H:%M:%S"))
+    OUTPUT_DIR=(
+        ROOT/"results"/"postprocess"
+        /"repair_broken_strokes"
+    )
+    OUTPUT_DIR.mkdir(parents=True,exist_ok=True)
+
+    methods=["otsu","sauvola","wolf"]
+    config_names=[
+        "raw",
+        *CLOSING_CONFIGS.keys(),
+    ]
+
+    all_metrics_dfs=[]
+    all_mean_metrics_dfs=[]
+
+    debug_expected_count=len(methods)*len(config_names)
+    debug_run_count=0
+    debug_load_count=0
+
+    for method in methods:
+        for config_name in config_names:
+            if config_name=="raw": #实际上是直接用方法输出结果的原图
+                exper_dir=RAW_RESULT_DIRS[method]
+                kernel_size=0
+                kernel_shape="none"
+                iterations=0
+                debug_action="RAW"
+                debug_load_count+=1
+            else:
+                exper_dir=OUTPUT_DIR/method/config_name
+
+                files_need_check=[
+                    exper_dir/"metric_records.csv",
+                    exper_dir/"mean_metrics.csv",
+                ]
+                finished_check=all(
+                    path.is_file()
+                    for path in files_need_check
+                )
+                image_finished_check=all(
+                    (
+                        exper_dir/"image"
+                        /f"DIBCO2017_{method}_binary_{image_id:03d}.png"
+                    ).is_file()
+                    for image_id in image_ids
+                )
+                if finished_check and image_finished_check:
+                    debug_action="LOAD"
+                    debug_load_count+=1
+                else:
+                    debug_action="RUN"
+                    debug_run_count+=1
+
+                    exper_dir=repair_broken_strokes_exper(
+                        method=method,
+                        config_name=config_name,
+                    )
+                    eval_exper(
+                        output_dir=exper_dir,
+                        method=method,
+                        save_errormap=True,
+                    )
+
+                config=CLOSING_CONFIGS[config_name]
+                kernel_size=config["kernel_size"]
+                iterations=config["iterations"]
+                shape_names={
+                    cv2.MORPH_CROSS:"cross",
+                    cv2.MORPH_RECT:"rect",
+                }
+                kernel_shape=shape_names[
+                    config["kernel_shape"]
+                ]
+
+           
+            params={ #参数信息
+                "method":method,
+                "config_name":config_name,
+                "kernel_size":kernel_size,
+                "kernel_shape":kernel_shape,
+                "iterations":iterations,
+            }
+
+            metrics_df=pd.read_csv(
+                exper_dir/"metric_records.csv"
+            )
+
+            mean_metrics_df=pd.read_csv(
+                exper_dir/"mean_metrics.csv"
+            )
+            assert len(metrics_df)==len(image_ids)
+            assert set(metrics_df["image_id"])==set(image_ids)
+            assert len(mean_metrics_df)==1
+            metrics_df_padded=metrics_df.assign(
+                **params
+            )
+            mean_metrics_df_padded=mean_metrics_df.assign(
+                **params
+            )
+            all_metrics_dfs.append(metrics_df_padded)
+            all_mean_metrics_dfs.append(mean_metrics_df_padded)
+
+            count=debug_run_count+debug_load_count
+            print(
+                f"[{debug_action}] "
+                f"method={method}, config_name={config_name}, "
+                f"{count}/{debug_expected_count}"
+            )
+
+    grid_metrics_df=pd.concat(
+        all_metrics_dfs,
+        axis=0,
+        ignore_index=True,
+    )
+    grid_mean_metrics_df=pd.concat(
+        all_mean_metrics_dfs,
+        axis=0,
+        ignore_index=True,
+    )
+    assert len(grid_metrics_df)==(
+        len(methods)*len(config_names)*len(image_ids)
+    )
+    assert len(grid_mean_metrics_df)==(
+        len(methods)*len(config_names)
+    )
+    assert not grid_metrics_df.duplicated(
+        subset=["method","config_name","image_id"]
+    ).any()
+
+    assert not grid_mean_metrics_df.duplicated(
+        subset=["method","config_name"]
+    ).any()
+    assert not grid_metrics_df.isna().any().any()
+    assert not grid_mean_metrics_df.isna().any().any()
+
+    #计算不同算法视为一组的指标均值
+    columns=[
+        "precision",
+        "recall",
+        "f_measure",
+        "psnr",
+        "drd",
+    ]
+    closing_mean_metrics_df=(
+        grid_mean_metrics_df
+        .groupby(
+            [
+                "config_name",
+                "kernel_size",
+                "kernel_shape",
+                "iterations",
+            ],
+            as_index=False,
+        )[columns]
+        .mean()
+    )
+
+    # 顺便统计前后指标差值
+    diff_columns=[
+        "fp","fn","f_measure","psnr","drd",
+    ]
+    raw_df=grid_metrics_df.loc[
+        grid_metrics_df["config_name"]=="raw",
+        ["method","image_id"]+diff_columns
+    ].copy()
+    grid_metrics_df=grid_metrics_df.merge(
+        raw_df,
+        on=["method","image_id"],
+        how="left",
+        suffixes=("","_raw"),
+        validate="many_to_one",
+    )
+    for column in diff_columns:
+        grid_metrics_df[f"delta_{column}"]=(
+            grid_metrics_df[column]-grid_metrics_df[f"{column}_raw"]
+        )
+
+    grid_metrics_df.to_csv(
+        OUTPUT_DIR/"grid_metrics.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+    grid_mean_metrics_df.to_csv(
+        OUTPUT_DIR/"grid_mean_metrics.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+    closing_mean_metrics_df.to_csv(
+        OUTPUT_DIR/"closing_mean_metrics.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+
+    assert debug_run_count+debug_load_count==debug_expected_count
+    print(f"<<- Now REPAIR_BS_GRID finished (RUN={debug_run_count},LOAD={debug_load_count},TOTAL={debug_run_count+debug_load_count})->>",datetime.now().strftime("%H:%M:%S"))
+
+def closing_then_area_exper(
+        method:str,
+        config_name:str,
+        min_area:int,
+        connectivity_type=8,
+):
+    """
+    将闭运算结果做最小连通域后处理，单组
+    也即执行该函数前，必须先做闭运算
+    """
+    assert method in RAW_RESULT_DIRS
+    assert config_name in CLOSING_CONFIGS
+    POSTPROCESS_DIR=ROOT/"results"/"postprocess"
+    INPUT_DIR=(
+        POSTPROCESS_DIR
+        /"repair_broken_strokes"
+        /method/config_name
+        /"image"
+    )
+    OUTPUT_DIR=(
+        POSTPROCESS_DIR
+        /"closing_then_area"
+        /method/config_name
+        /f"area{min_area}"
+    )
+    IMAGE_DIR=OUTPUT_DIR/"image"
+    IMAGE_DIR.mkdir(parents=True,exist_ok=True)
+    for image_id in image_ids:
+        binary_filename=f"DIBCO2017_{method}_binary_{image_id:03d}.png"
+        closed_image=cv2.imread(
+            str(INPUT_DIR/binary_filename),
+            cv2.IMREAD_GRAYSCALE,
+        )
+        
+        result=pp.remove_small_components(
+            binary_image=closed_image,
+            min_area=min_area,
+            connectivity_type=connectivity_type,
+        )
+        cv2.imwrite(
+            str(IMAGE_DIR/binary_filename),
+            result,
+        )
+
+    return OUTPUT_DIR
+
+def closing_then_area_grid_exper():
+    """
+    闭处理后最小连通性多组参数实验
+    执行该函数前，必须先做闭运算
+    """
+    print(f"<-- Now CLOSING_THEN_AREA_GRID started -->",datetime.now().strftime("%H:%M:%S"))
+    POSTPROCESS_DIR=ROOT/"results"/"postprocess"
+    OUTPUT_DIR=POSTPROCESS_DIR/"closing_then_area"
+    OUTPUT_DIR.mkdir(parents=True,exist_ok=True)
+    methods=["otsu","sauvola","wolf"]
+    config_names=["cross3","rect3","cross5","rect5"]
+    min_areas=[5,10,17,37]
+    connectivity_type=8
+    shape_names={
+        cv2.MORPH_CROSS:"cross",
+        cv2.MORPH_RECT:"rect",
+    }
+
+    all_metrics_dfs=[]
+    all_mean_metrics_dfs=[]
+
+    debug_expected_count=(
+        len(methods)*len(config_names)*len(min_areas)
+    )
+    debug_run_count=0
+    debug_load_count=0
+
+    for method in methods:
+        for config_name in config_names:
+            for min_area in min_areas:
+                exper_dir=(
+                    OUTPUT_DIR
+                    /method/config_name
+                    /f"area{min_area}"
+                )
+                files_need_check=[
+                    exper_dir/"metric_records.csv",
+                    exper_dir/"mean_metrics.csv",
+                ]
+                finished_check=all(
+                    path.is_file()
+                    for path in files_need_check
+                )
+                image_finished_check=all(
+                    (
+                        exper_dir/"image"
+                        /f"DIBCO2017_{method}_binary_{image_id:03d}.png"
+                    ).is_file()
+                    for image_id in image_ids
+                )
+                if finished_check and image_finished_check:
+                    debug_action="LOAD"
+                    debug_load_count+=1
+                else:
+                    debug_action="RUN"
+                    debug_run_count+=1
+
+                    exper_dir=closing_then_area_exper(
+                        method=method,
+                        config_name=config_name,
+                        min_area=min_area,
+                        connectivity_type=connectivity_type,
+                    )
+                    eval_exper(
+                        output_dir=exper_dir,
+                        method=method,
+                        save_errormap=True,
+                    )
+
+                config=CLOSING_CONFIGS[config_name]
+                params={
+                    "method":method,
+                    "config_name":config_name,
+                    "kernel_size":config["kernel_size"],
+                    "kernel_shape":shape_names[
+                        config["kernel_shape"]
+                    ],
+                    "iterations":config["iterations"],
+                    "min_area":min_area,
+                    "connectivity_type":connectivity_type,
+                }
+                metrics_df=pd.read_csv(
+                    exper_dir/"metric_records.csv"
+                )
+                mean_metrics_df=pd.read_csv(
+                    exper_dir/"mean_metrics.csv"
+                )
+                assert len(metrics_df)==len(image_ids)
+                assert set(metrics_df["image_id"])==set(image_ids)
+                assert len(mean_metrics_df)==1
+                metrics_df_padded=metrics_df.assign(**params)
+                mean_metrics_df_padded=mean_metrics_df.assign(**params)
+                all_metrics_dfs.append(metrics_df_padded)
+                all_mean_metrics_dfs.append(mean_metrics_df_padded)
+
+                count=debug_run_count+debug_load_count
+                print(
+                    f"[{debug_action}] "
+                    f"method={method}, config_name={config_name}, min_area={min_area} "
+                    f"{count}/{debug_expected_count}"
+                )
+
+    grid_metrics_df=pd.concat(
+        all_metrics_dfs,
+        ignore_index=True,
+    )
+    grid_mean_metrics_df=pd.concat(
+        all_mean_metrics_dfs,
+        ignore_index=True,
+    )
+    assert len(grid_metrics_df)==(
+        debug_expected_count*len(image_ids)
+    )
+    assert len(grid_mean_metrics_df)==debug_expected_count
+    assert not grid_metrics_df.isna().any().any()
+    assert not grid_mean_metrics_df.isna().any().any()
+
+    #统计在联合配置下所有方法整体选定列指标的均值
+    columns=[
+        "precision",
+        "recall",
+        "f_measure",
+        "psnr",
+        "drd",
+    ]
+    joint_mean_metrics_df=(
+        grid_mean_metrics_df
+        .groupby(
+            [
+                "config_name",
+                "kernel_size",
+                "kernel_shape",
+                "iterations",
+                "min_area",
+                "connectivity_type",
+            ],
+            as_index=False,
+        )[columns]
+        .mean()
+    )
+    assert len(joint_mean_metrics_df)==(
+        len(config_names)*len(min_areas)
+    )
+
+    #进行差值计算，这里有3各对照组(原始、仅闭运算、仅最小连通域)
+    #
+    # raw                   method,image_id
+    # closing_only          method,config_name,image_id
+    # area_only             method,min_area,image_id
+    # closing_then_area     closing和area的参数都有
+    closing_df=pd.read_csv(
+        POSTPROCESS_DIR
+        /"repair_broken_strokes"
+        /"grid_metrics.csv"
+    )
+    area_df=pd.read_csv(
+        POSTPROCESS_DIR
+        /"remove_small_components"
+        /"grid_metrics.csv"
+    )
+    raw_df=closing_df.loc[ #原始数据
+        closing_df["config_name"]=="raw"
+    ].copy()
+    diff_columns=[ #比较这些指标
+        "fp","fn","f_measure","psnr","drd",
+    ]
+    def add_reference_delta( #可复用函数，将两个dataframe按key相同匹配，计算选定的指标diff_columns的差值，通过将命名加后缀_{ref_name}在最终csv里区分不同对比的差值
+            target_df,
+            reference_df,
+            keys,
+            ref_name,
+            diff_columns,
+    ):
+        ref_df=reference_df[
+            keys+diff_columns
+        ].copy()
+        ref_df=ref_df.rename(
+            columns={
+                c:f"{c}_{ref_name}" for c in diff_columns
+            }
+        )
+        result_df=target_df.merge(
+            ref_df,
+            on=keys,
+            how="left",
+            validate="many_to_one",
+        )
+        for column in diff_columns:
+            result_df[f"delta_{column}_{ref_name}"]=(
+                result_df[column]
+                -result_df[f"{column}_{ref_name}"]
+            )
+        return result_df
+
+    grid_metrics_df=add_reference_delta( #相对raw
+        grid_metrics_df,
+        raw_df,
+        ["method","image_id"],
+        "raw",
+        diff_columns,
+    )
+    grid_metrics_df=add_reference_delta( #相对closing_only
+        grid_metrics_df,
+        closing_df,
+        ["method","config_name","image_id"],
+        "closing",
+        diff_columns,
+    )
+    grid_metrics_df=add_reference_delta( #相对area_only
+        grid_metrics_df,
+        area_df,
+        ["method","min_area","image_id"],
+        "area",
+        diff_columns,
+    )
+
+    grid_metrics_df.to_csv(
+        OUTPUT_DIR/"grid_metrics.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+    grid_mean_metrics_df.to_csv(
+        OUTPUT_DIR/"grid_mean_metrics.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+    joint_mean_metrics_df.to_csv(
+        OUTPUT_DIR/"joint_mean_metrics.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+
+    assert debug_run_count+debug_load_count==debug_expected_count
+    print(f"<<- Now CLOSING_THEN_AREA_GRID finished (RUN={debug_run_count},LOAD={debug_load_count},TOTAL={debug_run_count+debug_load_count})->>",datetime.now().strftime("%H:%M:%S"))
+    
+def area_then_closing_exper(
+        method:str,
+        config_name:str,
+        min_area:int,
+        connectivity_type=8,
+):
+    """
+    将最小联通结果做闭运算后处理，单组
+    也即执行该函数前，必须先做最小联通
+    """
+    assert method in RAW_RESULT_DIRS
+    assert config_name in CLOSING_CONFIGS
+    POSTPROCESS_DIR=ROOT/"results"/"postprocess"
+    INPUT_DIR=(
+        POSTPROCESS_DIR
+        /"remove_small_components"
+        /method/f"area{min_area}"
+        /"image"
+    )
+    OUTPUT_DIR=(
+        POSTPROCESS_DIR
+        /"area_then_closing"
+        /method/config_name
+        /f"area{min_area}"
+    )
+    IMAGE_DIR=OUTPUT_DIR/"image"
+    IMAGE_DIR.mkdir(parents=True,exist_ok=True)
+    for image_id in image_ids:
+        binary_filename=f"DIBCO2017_{method}_binary_{image_id:03d}.png"
+        filtered_image=cv2.imread(
+            str(INPUT_DIR/binary_filename),
+            cv2.IMREAD_GRAYSCALE,
+        )
+        config=CLOSING_CONFIGS[config_name]
+        
+        result=pp.repair_broken_strokes(
+            binary_image=filtered_image,
+            **config,
+        )
+        cv2.imwrite(
+            str(IMAGE_DIR/binary_filename),
+            result,
+        )
+
+    return OUTPUT_DIR
+
+
+
+def area_then_closing_grid_exper():
+    """
+    最小连通性后闭处理多组参数实验
+    执行该函数前，必须先做最小联通
+    """
+    print(f"<-- Now AREA_THEN_CLOSING_GRID started -->",datetime.now().strftime("%H:%M:%S"))
+    POSTPROCESS_DIR=ROOT/"results"/"postprocess"
+    OUTPUT_DIR=POSTPROCESS_DIR/"area_then_closing"
+    OUTPUT_DIR.mkdir(parents=True,exist_ok=True)
+    methods=["otsu","sauvola","wolf"]
+    config_names=["cross3","rect3","cross5","rect5"]
+    min_areas=[5,10,17,37]
+    connectivity_type=8
+    shape_names={
+        cv2.MORPH_CROSS:"cross",
+        cv2.MORPH_RECT:"rect",
+    }
+
+    all_metrics_dfs=[]
+    all_mean_metrics_dfs=[]
+
+    debug_expected_count=(
+        len(methods)*len(config_names)*len(min_areas)
+    )
+    debug_run_count=0
+    debug_load_count=0
+
+    for method in methods:
+        for config_name in config_names:
+            for min_area in min_areas:
+                exper_dir=(
+                    OUTPUT_DIR
+                    /method/config_name
+                    /f"area{min_area}"
+                )
+                files_need_check=[
+                    exper_dir/"metric_records.csv",
+                    exper_dir/"mean_metrics.csv",
+                ]
+                finished_check=all(
+                    path.is_file()
+                    for path in files_need_check
+                )
+                image_finished_check=all(
+                    (
+                        exper_dir/"image"
+                        /f"DIBCO2017_{method}_binary_{image_id:03d}.png"
+                    ).is_file()
+                    for image_id in image_ids
+                )
+                if finished_check and image_finished_check:
+                    debug_action="LOAD"
+                    debug_load_count+=1
+                else:
+                    debug_action="RUN"
+                    debug_run_count+=1
+
+                    exper_dir=area_then_closing_exper(
+                        method=method,
+                        config_name=config_name,
+                        min_area=min_area,
+                        connectivity_type=connectivity_type,
+                    )
+                    eval_exper(
+                        output_dir=exper_dir,
+                        method=method,
+                        save_errormap=True,
+                    )
+
+                config=CLOSING_CONFIGS[config_name]
+                params={
+                    "method":method,
+                    "config_name":config_name,
+                    "kernel_size":config["kernel_size"],
+                    "kernel_shape":shape_names[
+                        config["kernel_shape"]
+                    ],
+                    "iterations":config["iterations"],
+                    "min_area":min_area,
+                    "connectivity_type":connectivity_type,
+                }
+                metrics_df=pd.read_csv(
+                    exper_dir/"metric_records.csv"
+                )
+                mean_metrics_df=pd.read_csv(
+                    exper_dir/"mean_metrics.csv"
+                )
+                assert len(metrics_df)==len(image_ids)
+                assert set(metrics_df["image_id"])==set(image_ids)
+                assert len(mean_metrics_df)==1
+                metrics_df_padded=metrics_df.assign(**params)
+                mean_metrics_df_padded=mean_metrics_df.assign(**params)
+                all_metrics_dfs.append(metrics_df_padded)
+                all_mean_metrics_dfs.append(mean_metrics_df_padded)
+
+                count=debug_run_count+debug_load_count
+                print(
+                    f"[{debug_action}] "
+                    f"method={method}, config_name={config_name}, min_area={min_area} "
+                    f"{count}/{debug_expected_count}"
+                )
+
+    grid_metrics_df=pd.concat(
+        all_metrics_dfs,
+        ignore_index=True,
+    )
+    grid_mean_metrics_df=pd.concat(
+        all_mean_metrics_dfs,
+        ignore_index=True,
+    )
+    assert len(grid_metrics_df)==(
+        debug_expected_count*len(image_ids)
+    )
+    assert len(grid_mean_metrics_df)==debug_expected_count
+    assert not grid_metrics_df.isna().any().any()
+    assert not grid_mean_metrics_df.isna().any().any()
+
+    #统计在联合配置下所有方法整体选定列指标的均值
+    columns=[
+        "precision",
+        "recall",
+        "f_measure",
+        "psnr",
+        "drd",
+    ]
+    joint_mean_metrics_df=(
+        grid_mean_metrics_df
+        .groupby(
+            [
+                "config_name",
+                "kernel_size",
+                "kernel_shape",
+                "iterations",
+                "min_area",
+                "connectivity_type",
+            ],
+            as_index=False,
+        )[columns]
+        .mean()
+    )
+    assert len(joint_mean_metrics_df)==(
+        len(config_names)*len(min_areas)
+    )
+
+    #进行差值计算，这里有4各对照组(原始、仅闭运算、仅最小连通域)
+    #
+    # raw                   method,image_id
+    # closing_only          method,config_name,image_id
+    # area_only             method,min_area,image_id
+    # closing_then_area     closing和area的参数都有
+    # area_then closing
+    closing_df=pd.read_csv(
+        POSTPROCESS_DIR
+        /"repair_broken_strokes"
+        /"grid_metrics.csv"
+    )
+    area_df=pd.read_csv(
+        POSTPROCESS_DIR
+        /"remove_small_components"
+        /"grid_metrics.csv"
+    )
+    raw_df=closing_df.loc[ #原始数据
+        closing_df["config_name"]=="raw"
+    ].copy()
+    diff_columns=[ #比较这些指标
+        "fp","fn","f_measure","psnr","drd",
+    ]
+    def add_reference_delta( #可复用函数，将两个dataframe按key相同匹配，计算选定的指标diff_columns的差值，通过将命名加后缀_{ref_name}在最终csv里区分不同对比的差值
+            target_df,
+            reference_df,
+            keys,
+            ref_name,
+            diff_columns,
+    ):
+        ref_df=reference_df[
+            keys+diff_columns
+        ].copy()
+        ref_df=ref_df.rename(
+            columns={
+                c:f"{c}_{ref_name}" for c in diff_columns
+            }
+        )
+        result_df=target_df.merge(
+            ref_df,
+            on=keys,
+            how="left",
+            validate="many_to_one",
+        )
+        for column in diff_columns:
+            result_df[f"delta_{column}_{ref_name}"]=(
+                result_df[column]
+                -result_df[f"{column}_{ref_name}"]
+            )
+        return result_df
+
+    grid_metrics_df=add_reference_delta( #相对raw
+        grid_metrics_df,
+        raw_df,
+        ["method","image_id"],
+        "raw",
+        diff_columns,
+    )
+    grid_metrics_df=add_reference_delta( #相对closing_only
+        grid_metrics_df,
+        closing_df,
+        ["method","config_name","image_id"],
+        "closing",
+        diff_columns,
+    )
+    grid_metrics_df=add_reference_delta( #相对area_only
+        grid_metrics_df,
+        area_df,
+        ["method","min_area","image_id"],
+        "area",
+        diff_columns,
+    )
+
+    # 新增对相反顺序的对照
+    closing_then_area_df=pd.read_csv(
+        POSTPROCESS_DIR
+        /"closing_then_area"
+        /"grid_metrics.csv"
+    )
+    grid_metrics_df = add_reference_delta(
+        grid_metrics_df,
+        closing_then_area_df,
+        [
+            "method",
+            "config_name",
+            "min_area",
+            "connectivity_type",
+            "image_id",
+        ],
+        "closing_then_area",
+        diff_columns,
+    )
+
+    assert not grid_metrics_df.isna().any().any()
+
+    grid_metrics_df.to_csv(
+        OUTPUT_DIR/"grid_metrics.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+    grid_mean_metrics_df.to_csv(
+        OUTPUT_DIR/"grid_mean_metrics.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+    joint_mean_metrics_df.to_csv(
+        OUTPUT_DIR/"joint_mean_metrics.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+
+    assert debug_run_count+debug_load_count==debug_expected_count
+    print(f"<<- Now AREA_THEN_CLOSING_GRID finished (RUN={debug_run_count},LOAD={debug_load_count},TOTAL={debug_run_count+debug_load_count})->>",datetime.now().strftime("%H:%M:%S"))
+    
+def final_2017_summary():
+    OUTPUT_DIR=ROOT/"results"/"final_2017"
+    OUTPUT_DIR.mkdir(parents=True,exist_ok=True)
+    POSTPROCESS_DIR=(
+        ROOT/"results"/"postprocess"/"area_then_closing"
+    )
+    config_name="cross3"
+    min_area=37
+
+    all_metrics_dfs=[]
+
+    for method,raw_dir in RAW_RESULT_DIRS.items(): #方法和对应的原始目录
+        final_dir=( #最终选定超参对应的目录，已有实验结果
+            POSTPROCESS_DIR
+            /method
+            /config_name
+            /f"area{min_area}"
+        )
+        stage_dirs=[ #原始方法;最终后处理结果
+            ("raw",raw_dir),
+            ("final",final_dir),
+        ]
+        for stage,exper_dir in stage_dirs:
+            metrics_df=pd.read_csv(
+                exper_dir/"metric_records.csv"
+            )
+            assert len(metrics_df) == len(image_ids)
+            assert set(metrics_df["image_id"]) == set(image_ids)
+            assert not metrics_df.isna().any().any()
+            metrics_df_padded=metrics_df.assign(
+                method=method,
+                stage=stage,
+            )
+            all_metrics_dfs.append(metrics_df_padded)
+
+    # 汇总拼接
+    metric_records_df=pd.concat(
+        all_metrics_dfs,
+        ignore_index=True,
+    )
+    assert len(metric_records_df)==(
+        len(RAW_RESULT_DIRS)*2*len(image_ids)
+    )
+    assert not metric_records_df.duplicated(
+        subset=["method","stage","image_id"]
+    ).any()
+    metric_columns=[
+        "precision",
+        "recall",
+        "f_measure",
+        "psnr",
+        "drd",
+    ]
+    mean_metrics_df=( #计算不同(method,stage)的平均指标
+        metric_records_df
+        .groupby(
+            ["method","stage"],
+            as_index=False,
+            sort=False,
+        )[metric_columns]
+        .mean()
+    )
+    # 计算每张图片处理前后的差值
+    # 分理出原始和后处理后
+    raw_df=metric_records_df.loc[
+        metric_records_df["stage"]=="raw"
+    ].copy()
+    final_df=metric_records_df.loc[
+        metric_records_df["stage"]=="final"
+    ].copy()
+    keys=["method","image_id"] #键值
+    diff_columns=[ #指标
+        "fp",
+        "fn",
+        "precision",
+        "recall",
+        "f_measure",
+        "psnr",
+        "drd",
+    ]
+    delta_records_df=final_df[
+        keys+diff_columns
+    ].merge(
+        raw_df[keys+diff_columns],
+        on=keys,
+        how="inner",
+        suffixes=("_final","_raw"), #加上后缀标识是什么stage
+        validate="one_to_one",
+    )
+    assert len(delta_records_df)==(
+        len(RAW_RESULT_DIRS)*len(image_ids)
+    )
+    for column in diff_columns:
+        delta_records_df[f"delta_{column}"]=( #计算后处理前后指标差值
+            delta_records_df[f"{column}_final"]-delta_records_df[f"{column}_raw"]
+        )
+    agg_rules={ #计算误检漏检了多少数量像素，评价指标平均发生了多少变化
+         "delta_fp":"sum",
+        "delta_fn":"sum",
+        "delta_precision":"mean",
+        "delta_recall":"mean",
+        "delta_f_measure":"mean",
+        "delta_psnr":"mean",
+        "delta_drd":"mean",
+    }
+    mean_delta_metrics_df=(
+        delta_records_df
+        .groupby(
+            "method",
+            as_index=False,
+            sort=False,
+        )
+        .agg(agg_rules)
+    )
+    
+    metric_records_df.to_csv(
+        OUTPUT_DIR/"metric_records.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+    mean_metrics_df.to_csv(
+        OUTPUT_DIR/"mean_metrics.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+    delta_records_df.to_csv(
+        OUTPUT_DIR/"delta_records.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+    mean_delta_metrics_df.to_csv(
+        OUTPUT_DIR/"mean_delta_metrics.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
+
+    print("FINAL_2017_SUMMARY OK")
 
 def main():
 
@@ -1094,13 +2080,27 @@ def main():
 #         method="wolf",
 #     )
 
-    # # Wolf 多组参数实验
-    # wolf_grid_exper()
+#     # Wolf 多组参数实验
+#     wolf_grid_exper()
 
-#---------------------------------------------------
-    # 后处理
-    # 最小连通域
-    remove_small_components_grid_exper()
+# #---------------------------------------------------
+#     # 后处理
+#     # 最小连通域独立多组实验
+#     remove_small_components_grid_exper()
+
+#     # 闭运算独立多组实验
+#     repair_broken_strokes_grid_exper()
+
+#     # 闭运算后做最小连通域(必须先做独立的闭运算)
+#     closing_then_area_grid_exper()
+
+#     # 最小连通域后做闭运算(必须先做独立的最小连通域和closing_then_area_grid_exper)
+#     area_then_closing_grid_exper()
+
+#----------------------------------------------------
+    # DIBCO2017最终各方法及同一后处理的实验结果汇总
+    final_2017_summary()
+
 
 if __name__=="__main__":
     main()

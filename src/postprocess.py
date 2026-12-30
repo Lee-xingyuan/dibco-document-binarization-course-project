@@ -40,3 +40,48 @@ def remove_small_components(
     ).astype(np.uint8)
 
     return result
+
+
+def repair_broken_strokes(
+        binary_image,
+        kernel_size=3,
+        kernel_shape=cv2.MORPH_CROSS,
+        iterations=1, #迭代1次
+):
+    """
+    利用形态学闭运算修补断裂笔画
+    输入输出均为黑字白底二值图
+    """
+    assert binary_image.ndim==2
+    assert binary_image.dtype==np.uint8
+    assert np.isin(binary_image,[0,255]).all()
+    assert kernel_size>=3
+    assert kernel_size%2==1
+    assert iterations>=1
+
+    #反转一下，取前景为1
+    fore_mask=(binary_image==0).astype(np.uint8)
+    #做膨胀和腐蚀
+    kernel=cv2.getStructuringElement(
+        kernel_shape,
+        (kernel_size,kernel_size),
+    )
+    pengzhang=cv2.dilate(
+        fore_mask,
+        kernel,
+        iterations=iterations,
+    )
+    closed=cv2.erode(
+        pengzhang,
+        kernel,
+        iterations=iterations,
+    )
+
+    #恢复黑字白底
+    result=np.where(
+        closed!=0,
+        0,
+        255,
+    ).astype(np.uint8)
+
+    return result
