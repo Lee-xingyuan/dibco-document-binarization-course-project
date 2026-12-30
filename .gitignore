@@ -1,5 +1,30 @@
 /.venv/
-/results/
+
+# 默认忽略实验输出，允许 Git 进入子目录查找下方指定的文件。
+/results/**
+!/results/**/
+!/results/README.md
+!/results/**/*.csv
+
+# 2017 灰度统计与 Otsu 基线
+!/results/initialization/*.png
+!/results/initialization/DIBCO2017_histograms.npz
+!/results/otsu/**/*.png
+!/results/otsu/otsu_thresholds_variances.npz
+
+# 2017 选定参数的图像，以及初始单组实验的局部统计图
+!/results/sauvola/w47_k0.2_R128/**/*.png
+!/results/wolf/w31_k0.35/**/*.png
+!/results/sauvola/w31_k0.2_R128/local_statistics_view/*.png
+!/results/wolf/w47_k0.2/local_statistics_view/*.png
+
+# 三种算法的 2017 最终后处理结果和 2019 测试结果
+!/results/postprocess/area_then_closing/*/cross3/area37/image/*.png
+!/results/postprocess/area_then_closing/*/cross3/area37/errormap/*.png
+!/results/test2019/*/image/*.png
+!/results/test2019/*/errormap/*.png
+
+# 本地课程资料
 /数字图像处理结课实践测评（五个实践作业）.pdf
 /原比赛论文2017.pdf
 /原比赛论文ICDAR_2019_Competition_on_Document_Image_Binarization_DIBCO_2019.pdf

@@ -2033,69 +2033,69 @@ def main():
 
     # Attention!下面是各阶段的函数调用，请根据需要注释掉无关函数调用减少资源消耗
     load_data()
-# #---------------------------------------------
-#     # 绘制原始图片
-#     initial_hist_view()
-# #---------------------------------------------
-#     # Otsu
-#     thresholds_array,variances_matrix=otsu_exper()
-#     otsu_view(thresholds_array,variances_matrix)
-#     eval_exper(
-#         output_dir=ROOT/"results"/"otsu",
-#         method="otsu",
-#     )
-# #---------------------------------------------
-#     # Sauvola 初始单组实验
-#     sauvola_out_dir=sauvola_exper(
-#         w_size=31,
-#         k=0.2,
-#         R=128
-#     )
-#     sauvola_view(sauvola_out_dir)
-#     eval_exper(
-#         output_dir=sauvola_out_dir,
-#         method="sauvola",
-#     )
+#---------------------------------------------
+    # 绘制原始图片
+    initial_hist_view()
+#---------------------------------------------
+    # Otsu
+    thresholds_array,variances_matrix=otsu_exper()
+    otsu_view(thresholds_array,variances_matrix)
+    eval_exper(
+        output_dir=ROOT/"results"/"otsu",
+        method="otsu",
+    )
+#---------------------------------------------
+    # Sauvola 初始单组实验
+    sauvola_out_dir=sauvola_exper(
+        w_size=31,
+        k=0.2,
+        R=128
+    )
+    sauvola_view(sauvola_out_dir)
+    eval_exper(
+        output_dir=sauvola_out_dir,
+        method="sauvola",
+    )
 
-#     # Sauvola 多组参数实验及统计评估
-#     sauvola_grid_exper()
+    # Sauvola 多组参数实验及统计评估
+    sauvola_grid_exper()
 
-#     # # Sauvola 实验补做(记得注释掉多余实验)
-#     # sauvola_grid_exper(
-#     #     run_w_sizes=[55,63],
-#     # )
-# #---------------------------------------------
-#     # Wolf 单组参数实验
-#     wolf_out_dir=wolf_exper(
-#         w_size=47,
-#         k=0.20,
-#         save_local_statistics=True,
-#     )
-#     wolf_view(
-#         output_dir=wolf_out_dir,
-#         draw_local_statistics=True,
-#     )
-#     eval_exper(
-#         output_dir=wolf_out_dir,
-#         method="wolf",
-#     )
+    # # Sauvola 实验补做(记得注释掉多余实验)
+    # sauvola_grid_exper(
+    #     run_w_sizes=[55,63],
+    # )
+#---------------------------------------------
+    # Wolf 单组参数实验
+    wolf_out_dir=wolf_exper(
+        w_size=47,
+        k=0.20,
+        save_local_statistics=True,
+    )
+    wolf_view(
+        output_dir=wolf_out_dir,
+        draw_local_statistics=True,
+    )
+    eval_exper(
+        output_dir=wolf_out_dir,
+        method="wolf",
+    )
 
-#     # Wolf 多组参数实验
-#     wolf_grid_exper()
+    # Wolf 多组参数实验
+    wolf_grid_exper()
 
-# #---------------------------------------------------
-#     # 后处理
-#     # 最小连通域独立多组实验
-#     remove_small_components_grid_exper()
+#---------------------------------------------------
+    # 后处理
+    # 最小连通域独立多组实验
+    remove_small_components_grid_exper()
 
-#     # 闭运算独立多组实验
-#     repair_broken_strokes_grid_exper()
+    # 闭运算独立多组实验
+    repair_broken_strokes_grid_exper()
 
-#     # 闭运算后做最小连通域(必须先做独立的闭运算)
-#     closing_then_area_grid_exper()
+    # 闭运算后做最小连通域(必须先做独立的闭运算)
+    closing_then_area_grid_exper()
 
-#     # 最小连通域后做闭运算(必须先做独立的最小连通域和closing_then_area_grid_exper)
-#     area_then_closing_grid_exper()
+    # 最小连通域后做闭运算(必须先做独立的最小连通域和closing_then_area_grid_exper)
+    area_then_closing_grid_exper()
 
 #----------------------------------------------------
     # DIBCO2017最终各方法及同一后处理的实验结果汇总

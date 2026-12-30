@@ -1,11 +1,21 @@
 # 数字图像处理课程实践 · 文档图像二值化
 
-本项目在 DIBCO 2017 的 20 页文档上比较 Otsu、Sauvola 和 Wolf，完成阈值选参、统一后处理及逐页评价。**DIBCO 2017 用于选参，DIBCO 2019 跨年测试尚未完成。**
+在 DIBCO 2017 的 20 页上比较 Otsu、Sauvola 和 Wolf，选定二值化参数与统一后处理方案，再用固定配置测试 DIBCO 2019 的 20 页。两年的实验和跨年汇总均已完成。
 
-- **首次克隆**　仓库不包含 `results/`。先安装环境，再按下方“从原图复现最终结果”运行，无需重新搜索参数。
-- **本机已有六组评价记录**　可直接运行 `uv run --locked python -B src/master.py` 更新最终汇总。[当前入口](src/master.py) 会读图、更新直方图数据，并读取已有 CSV，不会自动补做缺失的实验。
+**查看数据或制作图版可以直接打开 [实验结果索引](results/README.md)，无需安装 Python 或运行脚本。** 仓库保留全部指标 CSV、选定参数的二值图与误差图，以及灰度分布、阈值和局部统计图。完整重跑会覆盖同名结果。
 
-## DIBCO 2017 最终结果
+| 需要的材料 | 直接打开 |
+|---|---|
+| 2017 年后处理前后变化 | [逐页记录](results/final_2017/metric_records.csv) · [均值](results/final_2017/mean_metrics.csv) · [平均变化](results/final_2017/mean_delta_metrics.csv) |
+| 2019 年 Track A、Track B 和 Overall | [逐页记录](results/test2019/metric_records.csv) · [分组均值](results/test2019/mean_metrics.csv) |
+| 2017 与 2019 的最终结果 | [跨年均值](results/cross_year/mean_metrics.csv) · [跨年差值](results/cross_year/delta_metrics.csv) |
+| 参数选择与后处理实验 | [Sauvola 35 组](results/sauvola/grid_mean_metrics.csv) · [Wolf 56 组](results/wolf/grid_mean_metrics.csv) · [后处理各分支](results/postprocess/) |
+
+[SauvolaNet](SauvolaNet/) 是独立扩展实验，包含自己的 [Notebook](SauvolaNet/notebook/SauvolaNet.ipynb)、[依赖清单](SauvolaNet/requirements.txt)和[实验输出](SauvolaNet/output/exp_2017only/)。下文的命令、参数和三种方法的统计均限于 `src/` 下的传统算法。
+
+## 主要结果
+
+### DIBCO 2017 选参与后处理
 
 | 方法 | 二值化参数 | 处理前 F | 处理后 F | ΔF（百分点） | 处理后 PSNR（dB）↑ | 处理后 DRD ↓ |
 |---|---|---:|---:|---:|---:|---:|
@@ -17,27 +27,61 @@
 
 在同时包含过滤和闭运算的 32 种方案中，所选顺序和参数的三种算法平均 F 最高（82.053%）。同参数先闭运算再过滤为 81.913%，仅过滤 37 为 82.158%。闭运算能补回部分断笔，也会增加误检。17 号浅字的细碎笔画容易被面积过滤误删，20 号的背景误检则明显减少。
 
-## 环境与数据
+### DIBCO 2019 固定参数测试
 
-以下命令在 Windows PowerShell 中执行。先安装 [Git](https://git-scm.com/downloads/win) 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。建议使用简短的英文路径，便于 OpenCV 读写图像。
+| 方法 | Track A 平均 F | Track B 平均 F | Overall 平均 F | Overall PSNR（dB）↑ | Overall DRD ↓ | 跨年 ΔF（百分点） |
+|---|---:|---:|---:|---:|---:|---:|
+| Otsu | **66.175%** | 22.700% | 44.437% | 8.476 | 111.693 | −33.920 |
+| Sauvola | 64.887% | 58.757% | 61.822% | 12.426 | 21.718 | −21.082 |
+| Wolf | 64.788% | **61.625%** | **63.207%** | **12.825** | **17.695** | −21.692 |
+
+2019 年只评价统一后处理后的输出。A、B 各 10 页，Overall 对 20 页等权平均。跨年 ΔF 为 2019 Overall 减 2017 final，按方法名匹配。两个年份的同号图片是不同文档。
+
+Wolf 在 B 组比 Sauvola 高 2.868 个百分点，在 A 组低 0.099 个百分点。B 组的 [17 号误差图](results/test2019/wolf/errormap/DIBCO2019_trackB_wolf_errormap_017.png)显示纸草纹理误检减少，[11 号误差图](results/test2019/wolf/errormap/DIBCO2019_trackB_wolf_errormap_011.png)则显示了浅色文字的漏检。可在[结果索引](results/README.md)中并排查找三种方法的同页结果。
+
+## 获取项目
+
+首次获取可在 Windows PowerShell 中执行以下命令。使用简短的英文目录有助于 OpenCV 读写图片。
 
 ```powershell
 git clone https://github.com/licafard/dibco-document-binarization-course-project.git finaltask
 Set-Location .\finaltask
-uv sync --locked
 ```
 
-已有副本可先保存本地修改，再在仓库根目录运行 `git pull --ff-only` 和 `uv sync --locked`。项目使用 Python 3.11，依赖版本见 [pyproject.toml](pyproject.toml) 和 [uv.lock](uv.lock)。以下命令均从含有 `pyproject.toml` 的根目录运行。
+已有副本可先运行 `git status`。旧版本曾忽略整个 `results/`，如果本机已有需要保留的运行结果，请先把它们备份到仓库外，再执行 `git pull --ff-only`。更新后可以直接查阅 CSV 和 PNG。
 
-[数据读取](src/datasetInit.py) 按图号匹配 `data/2017/Dataset/{id}.bmp` 和 `data/2017/GT/{id}_gt.bmp`，仓库中已展开。运行以下检查应输出 `20`。2019 年的压缩包不参与当前流程。
+### 复现实验的环境
+
+使用 Python 3.11 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。依赖版本见 [pyproject.toml](pyproject.toml) 和 [uv.lock](uv.lock)。下面的命令均在项目根目录执行。
 
 ```powershell
-uv run --locked python -B -c "import sys; sys.path.insert(0, 'src'); import master as m; print(len(m.dsi.get_image_pairs_path(m.TRAIN_DATA_DIR)))"
+uv sync --locked
+uv run --locked python -B -c "import sys; sys.path.insert(0, 'src'); import master as m, test2019 as t; print(len(m.dsi.get_image_pairs_path(m.TRAIN_DATA_DIR)), len(t.get_test_pairs()))"
 ```
 
-## 从原图复现最终结果
+第二条命令应输出 `20 20`。仓库已包含解压好的图像和 GT，无需另行解压。[读取函数](src/datasetInit.py) 按数字编号匹配以下路径。
 
-整段复制到 PowerShell 执行。命令只运行选定参数，生成处理前后的二值图、误差图、评价记录和四份最终汇总表。逐像素计算 DRD 需要一些时间。重复运行会覆盖同名结果，需要保留旧版时请先备份。
+| 数据 | 原图 | GT |
+|---|---|---|
+| 2017，1～20 号 | `data/2017/Dataset/{id}.bmp` | `data/2017/GT/{id}_gt.bmp` |
+| 2019，A 组 1～10 号、B 组 11～20 号 | `data/2019/trackA/Dataset/{id}.bmp` 或 `trackB` 下同名目录 | 对应 Track 的 `GT/{id}.bmp` |
+
+## 复现方式
+
+两个脚本的 `main()` 均已启用实验步骤。只需要核对现有统计时使用第一种方式。重跑会改写仓库已跟踪的文件，建议在单独副本中操作。
+
+### 1. 从现有逐页指标更新汇总
+
+以下命令直接调用汇总函数，跳过二值化、绘图和逐像素 DRD 计算。第一条还会读入 2017 图像并更新直方图 NPZ。第二条读取已有的 2019 逐页记录和 2017 均值，依次更新分组表及跨年表。
+
+```powershell
+uv run --locked python -B -c "import sys; sys.path.insert(0, 'src'); import master as m; m.load_data(); m.final_2017_summary()"
+uv run --locked python -B -c "import sys; sys.path.insert(0, 'src'); import test2019 as t; t.test2019_summary(); t.cross_year_summary()"
+```
+
+### 2. 从原图复现选定参数
+
+以下命令生成 2017 年三种方法处理前后的二值图、误差图和评价表，跳过参数搜索。看到 `FINAL_2017_SUMMARY OK` 后再运行 2019 年测试。DRD 逐个处理错误像素，耗时较长。
 
 ```powershell
 @'
@@ -60,41 +104,24 @@ m.final_2017_summary()
 '@ | uv run --locked python -B -
 ```
 
-看到 `FINAL_2017_SUMMARY OK` 后，可查看最终均值和变化量。
-
 ```powershell
-Import-Csv .\results\final_2017\mean_metrics.csv | Format-Table
-Import-Csv .\results\final_2017\mean_delta_metrics.csv | Format-Table
+uv run --locked python -B src/test2019.py
 ```
 
-### 结果文件
-
-| `results/final_2017/` 下的文件 | 行数 × 列数 | 内容 |
-|---|---:|---|
-| `metric_records.csv` | 120 × 12 | 3 种算法 × 2 个阶段 × 20 页的混淆矩阵与指标 |
-| `mean_metrics.csv` | 6 × 7 | 每种算法处理前（raw）与处理后（final）的五项均值 |
-| `delta_records.csv` | 60 × 23 | 按算法、图号配对的前后数值与 7 项差值 |
-| `mean_delta_metrics.csv` | 3 × 8 | 每种算法的 FP、FN 累计变化和五项评价指标平均变化 |
-
-行数不含表头。最终表的差值均为 `final - raw`。Precision、Recall、F-measure 及其差值在 CSV 中保留小数。PSNR 用 dB 表示，DRD 越小越好。[评价实现](src/metrics.py) 将黑色像素视为文字。误差图中红色为误检，蓝色为漏检，黑色为正确检出的文字，白色为正确识别的背景。
-
-### 已有实验结果时仅更新汇总
-
-默认入口需要下列六个目录各自的 `metric_records.csv`。每份应有 20 个图号，以下路径均相对于 `results/`。
-
-| 方法 | raw | final |
-|---|---|---|
-| Otsu | `otsu/` | `postprocess/area_then_closing/otsu/cross3/area37/` |
-| Sauvola | `sauvola/w47_k0.2_R128/` | `postprocess/area_then_closing/sauvola/cross3/area37/` |
-| Wolf | `wolf/w31_k0.35/` | `postprocess/area_then_closing/wolf/cross3/area37/` |
+### 3. 完整复现选参、后处理与跨年测试
 
 ```powershell
 uv run --locked python -B src/master.py
+uv run --locked python -B src/test2019.py
 ```
 
-若提示缺少 `metric_records.csv`，请先执行“从原图复现最终结果”。各组的二值图在 `image/`，误差图在 `errormap/`。更新代码不会自动刷新本机的 `results/`。
+1. [master.py](src/master.py) 先做灰度统计和 Otsu，再做 Sauvola 与 Wolf 的单组及网格实验。随后运行独立面积过滤、独立闭运算、两种联合顺序，最后生成 `results/final_2017/` 的四份表。
+2. [test2019.py](src/test2019.py) 依次运行 2019 年 60 次评价、分组汇总和跨年比较。最后一步依赖 `results/final_2017/mean_metrics.csv`。2019 年逐页表在所有页面处理完后一次写入，中途中断后重新启动会从头运行。
 
-## 可选实验
+完整输出在本次实验中约占 **3.74 GiB**。Sauvola 默认重算全部 35 组。Wolf 和后处理会复用已满足检查条件的参数组，日志中的 `LOAD` 表示读取已有结果，`RUN` 表示计算。只保留 CSV、缺少二值图的组会重算。存在性检查无法识别过期参数、损坏的文件或缺失的误差图。若要从零运行，请在独立副本中先将已有的 `results/` 另存到项目外，按上述顺序执行。
+
+<details>
+<summary>按阶段单独复现灰度图、参数搜索或后处理对照</summary>
 
 ### 灰度分布、阈值图与单组结果
 
@@ -139,13 +166,6 @@ m.final_2017_summary()
 '@ | uv run --locked python -B -
 ```
 
-| `results/postprocess/` 下的实验 | 参数范围 | 逐页记录数 |
-|---|---|---:|
-| `remove_small_components/` | 面积 1（原始）、2、5、10、17、26、37、50 | 480 |
-| `repair_broken_strokes/` | 原始、cross3、rect3、cross5、rect5 | 300 |
-| `closing_then_area/` | 先闭运算再过滤，4 种核 × 面积 5、10、17、37 | 960 |
-| `area_then_closing/` | 先过滤再闭运算，同样 16 组参数 | 960 |
+各分支的取值范围、逐页表和顺序差值字段见[实验结果索引](results/README.md)。
 
-每个分支的 `grid_metrics.csv` 保存逐页数据，`grid_mean_metrics.csv` 保存分算法均值。两个联合分支的 `joint_mean_metrics.csv` 各有 16 行。比较顺序时，读取 `area_then_closing/grid_metrics.csv` 中的 `delta_f_measure_closing_then_area`，正值表示同参数下先过滤的 F 更高。
-
-Wolf 和后处理网格日志中，`RUN` 表示重新计算，`LOAD` 表示复用已有组。程序按关键 CSV 和二值图的存在情况判断是否跳过，不校验算法版本、文件损坏或误差图缺失。更换算法或输入数据后，建议先备份旧结果，在干净的输出目录中重新计算。
+</details>

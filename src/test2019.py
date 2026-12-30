@@ -353,11 +353,11 @@ def cross_year_summary():
 
 def main():
 
-    # #做2019实验测试
-    # test2019_exper()
+    #做2019实验测试
+    test2019_exper()
 
-    # #对实验原始结果进行统计(只要保证实验原始结果存在即可)
-    # test2019_summary()
+    #对实验原始结果进行统计(只要保证实验原始结果存在即可)
+    test2019_summary()
 
     #进一步总合跨年指标数据
     cross_year_summary()
