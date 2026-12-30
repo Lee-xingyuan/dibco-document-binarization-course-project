@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2019 年八页实图对照</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f5;color:#173242;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1520px;padding:18px 24px;margin:auto}
+header,nav,.row,footer{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap}
+header{justify-content:space-between}h1{font-size:23px;margin:0}a{color:#09665b}nav{padding:14px 0}
+select,button{font:inherit;color:inherit;background:#fff;border:1px solid #a9c0c5;border-radius:6px;padding:5px 9px;cursor:pointer}
+input{vertical-align:middle;accent-color:#07645f}output{display:inline-block;min-width:31px}
+section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+article,aside{border:1px solid #cedadc;border-radius:8px;background:white;overflow:hidden}
+.row{padding:6px 12px;justify-content:space-between;font-size:14px;font-weight:600}
+.row a{font-weight:400;font-size:13px}
+.frame{overflow:hidden;background:#e5e9e9;position:relative;height:clamp(245px,32vh,430px);touch-action:pan-y}
+.frame img{position:absolute;user-select:none;display:block;max-width:none}
+aside{padding:14px;overflow:auto}h2{font-size:17px;margin:0 0 5px;color:#0a5e55}
+p{margin:4px 0 10px}table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:4px 3px;border-bottom:1px solid #e0e8eb}th:first-child,td:first-child{text-align:left}th{background:#eef6f5}
+small,footer{font-size:13px;color:#465965}footer{padding-top:10px}.red{color:#ba1e25}.blue{color:#175db8}
+@media(max-width:1080px){section{grid-template-columns:repeat(2,minmax(0,1fr))}aside{grid-column:span 2;grid-row:1}}
+@media(max-width:640px){section{display:flex;flex-direction:column}aside{order:-1}main{padding:12px}nav{gap:8px}h1{font-size:19px}}
+</style></head>
+<body><main>
+<header><h1>DIBCO 2019 · 八页实图对照</h1><a href="data/test2019/metric_records.csv">逐页指标 CSV</a></header>
+<nav>
+<label>案例 <select id="page"></select></label>
+<label>结果 <select id="mode"><option value="err">误差图</option><option value="bin">最终二值图</option></select></label>
+<label>同步放大 <input id="zoom" type="range" min="1" max="10" step=".5" value="1"> <output id="scale">1×</output></label>
+<button id="reset" type="button">恢复全图</button>
+</nav>
+<section id="grid">
+<aside><h2 id="title"></h2><p id="tip"></p>
+<table><thead><tr><th>方法</th><th>P</th><th>R</th><th>F</th><th>PSNR</th><th>DRD</th></tr></thead><tbody id="stats"></tbody></table>
+<small>P、R、F 用 %，PSNR 用 dB。DRD 越低越好。</small></aside>
+</section>
+<footer><b>误差图</b><span class="red">红 · 误检 FP</span><span class="blue">蓝 · 漏检 FN</span><span>黑 · 正确前景 TP</span><span>白 · 正确背景 TN</span><span>放大后拖动任一图片可同步平移。点“原文件”查看完整分辨率。</span></footer>
+</main>
+<script>
+const data={"A03": {"title": "疑似透印与纸边", "tip": "先看下半页和纸边，再对照上方正文。注意 GT 中下半页的大块空白。", "files": ["figures/A03/original.bmp", "figures/A03/gt.bmp", "figures/A03/DIBCO2019_trackA_otsu_binary_003.png", "figures/A03/DIBCO2019_trackA_otsu_errormap_003.png", "figures/A03/DIBCO2019_trackA_sauvola_binary_003.png", "figures/A03/DIBCO2019_trackA_sauvola_errormap_003.png", "figures/A03/DIBCO2019_trackA_wolf_binary_003.png", "figures/A03/DIBCO2019_trackA_wolf_errormap_003.png"], "stats": [["Otsu", "68.304", "96.353", "79.940", "19.837", "6.807"], ["Sauvola", "52.251", "97.957", "68.150", "17.065", "14.042"], ["Wolf", "54.961", "97.373", "70.263", "17.522", "12.544"]]}, "A04": {"title": "细笔画与浅色印章", "tip": "比较前几行手写细笔画的蓝色漏检，再看左下角印章。", "files": ["figures/A04/original.bmp", "figures/A04/gt.bmp", "figures/A04/DIBCO2019_trackA_otsu_binary_004.png", "figures/A04/DIBCO2019_trackA_otsu_errormap_004.png", "figures/A04/DIBCO2019_trackA_sauvola_binary_004.png", "figures/A04/DIBCO2019_trackA_sauvola_errormap_004.png", "figures/A04/DIBCO2019_trackA_wolf_binary_004.png", "figures/A04/DIBCO2019_trackA_wolf_errormap_004.png"], "stats": [["Otsu", "94.408", "56.751", "70.889", "17.046", "4.413"], ["Sauvola", "93.127", "68.074", "78.654", "18.055", "3.638"], ["Wolf", "93.045", "67.706", "78.378", "18.008", "3.677"]]}, "A05": {"title": "斑块与正文交叠", "tip": "比较中间偏左的褐色斑块和左下方斑点。", "files": ["figures/A05/original.bmp", "figures/A05/gt.bmp", "figures/A05/DIBCO2019_trackA_otsu_binary_005.png", "figures/A05/DIBCO2019_trackA_otsu_errormap_005.png", "figures/A05/DIBCO2019_trackA_sauvola_binary_005.png", "figures/A05/DIBCO2019_trackA_sauvola_errormap_005.png", "figures/A05/DIBCO2019_trackA_wolf_binary_005.png", "figures/A05/DIBCO2019_trackA_wolf_errormap_005.png"], "stats": [["Otsu", "76.333", "93.401", "84.009", "15.985", "2.917"], ["Sauvola", "81.030", "94.404", "87.207", "17.070", "1.839"], ["Wolf", "76.016", "95.726", "84.740", "16.119", "2.480"]]}, "A06": {"title": "污渍和红黑文字", "tip": "观察深色污斑与红黑字交错位置的红色误检。", "files": ["figures/A06/original.bmp", "figures/A06/gt.bmp", "figures/A06/DIBCO2019_trackA_otsu_binary_006.png", "figures/A06/DIBCO2019_trackA_otsu_errormap_006.png", "figures/A06/DIBCO2019_trackA_sauvola_binary_006.png", "figures/A06/DIBCO2019_trackA_sauvola_errormap_006.png", "figures/A06/DIBCO2019_trackA_wolf_binary_006.png", "figures/A06/DIBCO2019_trackA_wolf_errormap_006.png"], "stats": [["Otsu", "27.330", "90.620", "41.994", "6.912", "26.243"], ["Sauvola", "31.405", "89.727", "46.526", "7.753", "20.917"], ["Wolf", "30.705", "95.954", "46.522", "7.461", "22.698"]]}, "A08": {"title": "装饰边框与浅字", "tip": "先看 GT 如何处理装饰边框，再放大正文和右侧数字查看蓝色漏检。", "files": ["figures/A08/original.bmp", "figures/A08/gt.bmp", "figures/A08/DIBCO2019_trackA_otsu_binary_008.png", "figures/A08/DIBCO2019_trackA_otsu_errormap_008.png", "figures/A08/DIBCO2019_trackA_sauvola_binary_008.png", "figures/A08/DIBCO2019_trackA_sauvola_errormap_008.png", "figures/A08/DIBCO2019_trackA_wolf_binary_008.png", "figures/A08/DIBCO2019_trackA_wolf_errormap_008.png"], "stats": [["Otsu", "27.898", "73.667", "40.470", "10.828", "21.268"], ["Sauvola", "22.293", "39.265", "28.439", "11.229", "18.072"], ["Wolf", "22.114", "40.360", "28.573", "11.138", "18.604"]]}, "B11": {"title": "弱文字与孔洞轮廓", "tip": "注意破洞外缘的红线和上半页的浅色字迹。Wolf 减少了误检，也丢失了更多文字。", "files": ["figures/B11/original.bmp", "figures/B11/gt.bmp", "figures/B11/DIBCO2019_trackB_otsu_binary_011.png", "figures/B11/DIBCO2019_trackB_otsu_errormap_011.png", "figures/B11/DIBCO2019_trackB_sauvola_binary_011.png", "figures/B11/DIBCO2019_trackB_sauvola_errormap_011.png", "figures/B11/DIBCO2019_trackB_wolf_binary_011.png", "figures/B11/DIBCO2019_trackB_wolf_errormap_011.png"], "stats": [["Otsu", "8.152", "100.000", "15.075", "2.901", "309.816"], ["Sauvola", "32.050", "67.332", "43.428", "10.978", "45.841"], ["Wolf", "29.429", "41.910", "34.578", "11.416", "40.352"]]}, "B14": {"title": "纤维纹理与笔画损失", "tip": "比较右侧纸草纤维的红色碎片和正文中新增的蓝色漏检。", "files": ["figures/B14/original.bmp", "figures/B14/gt.bmp", "figures/B14/DIBCO2019_trackB_otsu_binary_014.png", "figures/B14/DIBCO2019_trackB_otsu_errormap_014.png", "figures/B14/DIBCO2019_trackB_sauvola_binary_014.png", "figures/B14/DIBCO2019_trackB_sauvola_errormap_014.png", "figures/B14/DIBCO2019_trackB_wolf_binary_014.png", "figures/B14/DIBCO2019_trackB_wolf_errormap_014.png"], "stats": [["Otsu", "14.303", "99.929", "25.024", "1.940", "304.312"], ["Sauvola", "39.014", "83.701", "53.221", "8.036", "72.930"], ["Wolf", "47.568", "64.491", "54.752", "9.436", "51.934"]]}, "B17": {"title": "纸草背景与文字分离", "tip": "观察纸草内外的分界，以及中下部在两种局部方法下的红色碎片。", "files": ["figures/B17/original.bmp", "figures/B17/gt.bmp", "figures/B17/DIBCO2019_trackB_otsu_binary_017.png", "figures/B17/DIBCO2019_trackB_otsu_errormap_017.png", "figures/B17/DIBCO2019_trackB_sauvola_binary_017.png", "figures/B17/DIBCO2019_trackB_sauvola_errormap_017.png", "figures/B17/DIBCO2019_trackB_wolf_binary_017.png", "figures/B17/DIBCO2019_trackB_wolf_errormap_017.png"], "stats": [["Otsu", "12.129", "99.999", "21.634", "1.762", "238.315"], ["Sauvola", "42.050", "96.331", "58.544", "9.014", "42.735"], ["Wolf", "60.582", "87.264", "71.516", "11.942", "20.712"]]}};
+const $=id=>document.getElementById(id), page=$('page'), zoom=$('zoom'), mode=$('mode');
+for(const [key,val] of Object.entries(data))page.add(new Option(key+' · '+val.title,key));
+let cx=.5,cy=.5, drag=null;
+const panels=['原图','GT','Otsu','Sauvola','Wolf'].map((name,index)=>{
+ const box=document.createElement('article');
+ box.innerHTML='<div class="row"><span>'+name+'</span><a target="_blank" rel="noopener">原文件 ↗</a></div><div class="frame"><img draggable="false" alt="'+name+'"></div>';
+ $('grid').insertBefore(box,index<2?$('grid').querySelector('aside'):null);
+ const frame=box.querySelector('.frame'), img=box.querySelector('img'), link=box.querySelector('a');
+ img.onload=redraw;
+ frame.onpointerdown=e=>{if(+zoom.value<=1)return;frame.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,cx,cy,img.width,img.height]};
+ frame.onpointermove=e=>{if(!drag||!frame.hasPointerCapture(e.pointerId))return;
+   cx=Math.max(0,Math.min(1,drag[2]-(e.clientX-drag[0])/drag[4]));
+   cy=Math.max(0,Math.min(1,drag[3]-(e.clientY-drag[1])/drag[5]));redraw()};
+ frame.onlostpointercapture=()=>{drag=null};
+ return {frame,img,link};
+});
+function redraw(){
+ const z=+zoom.value;$('scale').textContent=z+'×';
+ for(const {frame,img} of panels){
+   if(!img.naturalWidth)continue;
+   const w=frame.clientWidth,h=frame.clientHeight,k=z*Math.min(w/img.naturalWidth,h/img.naturalHeight);
+   const iw=img.naturalWidth*k,ih=img.naturalHeight*k;
+   const pos=(box,len,c)=>len<=box?(box-len)/2:Math.min(0,Math.max(box-len,box/2-len*c));
+   Object.assign(img.style,{width:iw+'px',height:ih+'px',left:pos(w,iw,cx)+'px',top:pos(h,ih,cy)+'px',imageRendering:k>=1.5?'pixelated':'auto'});
+   frame.style.cursor=z>1?'grab':'default';frame.style.touchAction=z>1?'none':'pan-y';
+ }
+}
+function reset(){cx=cy=.5;zoom.value=1;redraw()}
+function render(){
+ const item=data[page.value];$('title').textContent=page.value+' · '+item.title;$('tip').textContent=item.tip;
+ $('stats').innerHTML=item.stats.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('');
+ panels.forEach(({img,link},k)=>{
+    const path=item.files[k<2?k:2+2*(k-2)+(mode.value==='err'?1:0)];
+    if(img.getAttribute('src')!==path)img.src=path;link.href=path;
+ });redraw()
+}
+function openPage(){page.value=Object.hasOwn(data,location.hash.slice(1))?location.hash.slice(1):'B17';reset();render()}
+page.onchange=()=>{location.hash=page.value};window.onhashchange=openPage;mode.onchange=render;zoom.oninput=redraw;$('reset').onclick=reset;window.onresize=redraw;
+openPage();
+</script></body></html>

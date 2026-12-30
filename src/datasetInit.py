@@ -17,7 +17,10 @@ def cvt_rgb(img):
     rgb=cv2.cvtColor(img,cv2.COLOR_BGR2RGB)
     return rgb
 
-def get_image_pairs_path(data_dir:Path):
+def get_image_pairs_path(
+        data_dir:Path,
+        gt_suffix="_gt",
+    ):
     """
     输入绝对路径，得到处理后的ori-gt数据对
     约定data_dir下有Dataset和GT，且两者分别按照x.bmp和x_gt.bmp命名
@@ -31,7 +34,7 @@ def get_image_pairs_path(data_dir:Path):
     pairs=[]
     for filepath in filesPaths:
         image_id=int(filepath.stem)
-        gt_filename=f"{image_id}_gt.bmp"
+        gt_filename=f"{image_id}{gt_suffix}.bmp"
         gt_filepath=gt_dir/gt_filename
         assert gt_filepath.exists() and gt_filepath.is_file(),f"cannot find gt_file for image_id {image_id} !"
         pairs.append({
