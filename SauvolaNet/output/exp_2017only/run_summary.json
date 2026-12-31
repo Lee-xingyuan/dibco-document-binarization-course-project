@@ -1,5 +1,5 @@
 {
-  "run_name": "exp_2017only",
+  "run_name": "full_train_20261231_143641_759980",
   "seed": 42,
   "windows": [
     7,
@@ -12,6 +12,7 @@
     63
   ],
   "epochs": 60,
+  "val_interval": 5,
   "batch_size": 16,
   "samples_per_epoch": 512,
   "lr": 0.001,
@@ -42,6 +43,6 @@
     "20.bmp"
   ],
   "best_epoch": 10,
-  "best_val_fm": 91.87914930349315,
-  "elapsed_sec": 537.46
+  "best_val_fm": 91.85681671050168,
+  "elapsed_sec": 426.57
 }
