@@ -1,21 +1,22 @@
 # 数字图像处理课程实践 · 文档图像二值化
 
-在 DIBCO 2017 的 20 页上比较 Otsu、Sauvola 和 Wolf，选定二值化参数与统一后处理方案，再用固定配置测试 DIBCO 2019 的 20 页。两年的实验和跨年汇总均已完成。
+项目比较 Otsu、Sauvola、Wolf 和 SauvolaNet 四种文档二值化方法。前三种方法在 DIBCO 2017 的 20 页上选参，SauvolaNet 使用其中 16 页训练、4 页验证。四种方法均在 DIBCO 2019 的同一批 20 页上测试，使用统一的后处理和评价指标。
 
 **查看数据或制作图版可以直接打开 [实验结果索引](results/README.md)，无需安装 Python 或运行脚本。** 仓库保留全部指标 CSV、选定参数的二值图与误差图，以及灰度分布、阈值和局部统计图。完整重跑会覆盖同名结果。
 
 | 需要的材料 | 直接打开 |
 |---|---|
 | 2017 年后处理前后变化 | [逐页记录](results/final_2017/metric_records.csv) · [均值](results/final_2017/mean_metrics.csv) · [平均变化](results/final_2017/mean_delta_metrics.csv) |
-| 2019 年 Track A、Track B 和 Overall | [逐页记录](results/test2019/metric_records.csv) · [分组均值](results/test2019/mean_metrics.csv) |
-| 2017 与 2019 的最终结果 | [跨年均值](results/cross_year/mean_metrics.csv) · [跨年差值](results/cross_year/delta_metrics.csv) |
+| 2019 年三种传统方法的分组结果 | [逐页记录](results/test2019/metric_records.csv) · [分组均值](results/test2019/mean_metrics.csv) |
+| 2017 与 2019 的传统方法对比 | [跨年均值](results/cross_year/mean_metrics.csv) · [跨年差值](results/cross_year/delta_metrics.csv) |
 | 参数选择与后处理实验 | [Sauvola 35 组](results/sauvola/grid_mean_metrics.csv) · [Wolf 56 组](results/wolf/grid_mean_metrics.csv) · [后处理各分支](results/postprocess/) |
+| SauvolaNet 的 2019 年测试 | [原始预测](SauvolaNet/output/full_train_20261231_143641_759980/raw/mean_metrics.csv) · [统一后处理](SauvolaNet/output/full_train_20261231_143641_759980/test2019/mean_metrics.csv) · [七联图](SauvolaNet/output/full_train_20261231_143641_759980/test2019/sauvolanet/vis/) |
 
-[SauvolaNet](SauvolaNet/) 是独立扩展实验，包含自己的 [Notebook](SauvolaNet/notebook/SauvolaNet.ipynb)、[依赖清单](SauvolaNet/requirements.txt)和[实验输出](SauvolaNet/output/exp_2017only/)。下文的命令、参数和三种方法的统计均限于 `src/` 下的传统算法。
+SauvolaNet 的 [实验说明](SauvolaNet/README.md) 包含训练配置、结果目录和可学习参数分析。可打开 [Notebook](SauvolaNet/notebook/SauvolaNet.ipynb) 查看训练过程和末尾的参数分析。传统方法和网络各自保存结果，便于单独复现。
 
 ## 主要结果
 
-### DIBCO 2017 选参与后处理
+### DIBCO 2017 传统方法选参与后处理
 
 | 方法 | 二值化参数 | 处理前 F | 处理后 F | ΔF（百分点） | 处理后 PSNR（dB）↑ | 处理后 DRD ↓ |
 |---|---|---:|---:|---:|---:|---:|
@@ -27,15 +28,18 @@
 
 在同时包含过滤和闭运算的 32 种方案中，所选顺序和参数的三种算法平均 F 最高（82.053%）。同参数先闭运算再过滤为 81.913%，仅过滤 37 为 82.158%。闭运算能补回部分断笔，也会增加误检。17 号浅字的细碎笔画容易被面积过滤误删，20 号的背景误检则明显减少。
 
-### DIBCO 2019 固定参数测试
+### DIBCO 2019 统一后处理后的四种方法
 
 | 方法 | Track A 平均 F | Track B 平均 F | Overall 平均 F | Overall PSNR（dB）↑ | Overall DRD ↓ | 跨年 ΔF（百分点） |
 |---|---:|---:|---:|---:|---:|---:|
 | Otsu | **66.175%** | 22.700% | 44.437% | 8.476 | 111.693 | −33.920 |
 | Sauvola | 64.887% | 58.757% | 61.822% | 12.426 | 21.718 | −21.082 |
 | Wolf | 64.788% | **61.625%** | **63.207%** | **12.825** | **17.695** | −21.692 |
+| [SauvolaNet](SauvolaNet/README.md) | 64.998% | 57.219% | 61.108% | 12.350 | 20.636 | — |
 
-2019 年只评价统一后处理后的输出。A、B 各 10 页，Overall 对 20 页等权平均。跨年 ΔF 为 2019 Overall 减 2017 final，按方法名匹配。两个年份的同号图片是不同文档。
+表中 F 为前景 F1（FM）。A、B 各 10 页，Overall 对 20 页等权平均。传统方法的跨年 ΔF 为 2019 Overall 减 2017 final。SauvolaNet 的 2017 年验证仅覆盖 4 页，故不计算这项跨年差值。两个年份的同号图片是不同文档。
+
+SauvolaNet 采用第 10 轮的最佳验证权重。统一后处理后，它在 8 页上取得四种方法中最高的 F，20 页平均 F 比 Wolf 低 2.098 个百分点。
 
 Wolf 在 B 组比 Sauvola 高 2.868 个百分点，在 A 组低 0.099 个百分点。B 组的 [17 号误差图](results/test2019/wolf/errormap/DIBCO2019_trackB_wolf_errormap_017.png)显示纸草纹理误检减少，[11 号误差图](results/test2019/wolf/errormap/DIBCO2019_trackB_wolf_errormap_011.png)则显示了浅色文字的漏检。可在[结果索引](results/README.md)中并排查找三种方法的同页结果。
 
@@ -50,7 +54,9 @@ Set-Location .\finaltask
 
 已有副本可先运行 `git status`。旧版本曾忽略整个 `results/`，如果本机已有需要保留的运行结果，请先把它们备份到仓库外，再执行 `git pull --ff-only`。更新后可以直接查阅 CSV 和 PNG。
 
-### 复现实验的环境
+### 传统方法的复现环境
+
+SauvolaNet 使用独立的 PyTorch 环境。只跑网络时，按 [SauvolaNet 运行步骤](SauvolaNet/README.md) 操作即可。
 
 使用 Python 3.11 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。依赖版本见 [pyproject.toml](pyproject.toml) 和 [uv.lock](uv.lock)。下面的命令均在项目根目录执行。
 
@@ -66,7 +72,7 @@ uv run --locked python -B -c "import sys; sys.path.insert(0, 'src'); import mast
 | 2017，1～20 号 | `data/2017/Dataset/{id}.bmp` | `data/2017/GT/{id}_gt.bmp` |
 | 2019，A 组 1～10 号、B 组 11～20 号 | `data/2019/trackA/Dataset/{id}.bmp` 或 `trackB` 下同名目录 | 对应 Track 的 `GT/{id}.bmp` |
 
-## 复现方式
+## 三种传统方法的复现方式
 
 两个脚本的 `main()` 均已启用实验步骤。只需要核对现有统计时使用第一种方式。重跑会改写仓库已跟踪的文件，建议在单独副本中操作。
 

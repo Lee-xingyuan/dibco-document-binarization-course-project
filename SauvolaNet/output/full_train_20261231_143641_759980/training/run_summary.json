@@ -1,0 +1,48 @@
+{
+  "run_name": "full_train_20261231_143641_759980",
+  "seed": 42,
+  "windows": [
+    7,
+    15,
+    23,
+    31,
+    39,
+    47,
+    55,
+    63
+  ],
+  "epochs": 60,
+  "val_interval": 5,
+  "batch_size": 16,
+  "samples_per_epoch": 512,
+  "lr": 0.001,
+  "alpha": 16.0,
+  "jitter": true,
+  "train_images": [
+    "1.bmp",
+    "2.bmp",
+    "3.bmp",
+    "4.bmp",
+    "6.bmp",
+    "7.bmp",
+    "8.bmp",
+    "9.bmp",
+    "11.bmp",
+    "12.bmp",
+    "13.bmp",
+    "14.bmp",
+    "16.bmp",
+    "17.bmp",
+    "18.bmp",
+    "19.bmp"
+  ],
+  "val_images": [
+    "5.bmp",
+    "10.bmp",
+    "15.bmp",
+    "20.bmp"
+  ],
+  "best_epoch": 10,
+  "best_val_fm": 91.85681671050168,
+  "elapsed_sec": 426.57
+}
