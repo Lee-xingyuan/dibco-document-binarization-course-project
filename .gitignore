@@ -26,6 +26,9 @@
 !/results/test2019/*/image/*.png
 !/results/test2019/*/errormap/*.png
 
+# 现场调参的图片和 CSV 仅在本地保存
+/results/demo/
+
 # 本地课程资料
 /数字图像处理结课实践测评（五个实践作业）.pdf
 /原比赛论文2017.pdf

@@ -75,12 +75,10 @@ def f_measure(TFPN_dict):
     fp=TFPN_dict["fp"]
     fn=TFPN_dict["fn"]
     tn=TFPN_dict["tn"]
-    assert (tp+fp)>0
-    precision=tp/(tp+fp)
-    assert (tp+fn)>0
-    recall=tp/(tp+fn)
-    assert (tp*2+fp+fn)>0
-    f1=tp*2.0/(tp*2.0+fp+fn)
+    # 参数过大时可能整页预测为白色，分母为0的指标按0.0记录
+    precision=tp/(tp+fp) if tp+fp>0 else 0.0
+    recall=tp/(tp+fn) if tp+fn>0 else 0.0
+    f1=tp*2.0/(tp*2.0+fp+fn) if tp*2+fp+fn>0 else 0.0
     res={
         "precision":precision,
         "recall":recall,

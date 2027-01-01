@@ -2,10 +2,11 @@
 
 项目比较 Otsu、Sauvola、Wolf 和 SauvolaNet 四种文档二值化方法。前三种方法在 DIBCO 2017 的 20 页上选参，SauvolaNet 使用其中 16 页训练、4 页验证。四种方法均在 DIBCO 2019 的同一批 20 页上测试，使用统一的后处理和评价指标。
 
-**查看数据或制作图版可以直接打开 [实验结果索引](results/README.md)，无需安装 Python 或运行脚本。** 仓库保留全部指标 CSV、选定参数的二值图与误差图，以及灰度分布、阈值和局部统计图。完整重跑会覆盖同名结果。
+**查看数据或制作图版可以直接打开 [实验结果索引](results/README.md)，无需安装 Python 或运行脚本。** 仓库保留正式实验的指标 CSV、选定参数的二值图与误差图，以及灰度分布、阈值和局部统计图。完整重跑会覆盖同名结果。现场改参数可用 [demo.ipynb](demo.ipynb)，[演示步骤](#demo)中的输出单独保存。
 
 | 需要的材料 | 直接打开 |
 |---|---|
+| 两年图像尺寸、GT 文字特征、灰度分布与 Wolf 统计量 | [40 页明细](results/page_features/page_features.csv) · [分组均值](results/page_features/group_mean_features.csv) · [字段定义](results/README.md#page-features) |
 | 2017 年后处理前后变化 | [逐页记录](results/final_2017/metric_records.csv) · [均值](results/final_2017/mean_metrics.csv) · [平均变化](results/final_2017/mean_delta_metrics.csv) |
 | 2019 年三种传统方法的分组结果 | [逐页记录](results/test2019/metric_records.csv) · [分组均值](results/test2019/mean_metrics.csv) |
 | 2017 与 2019 的传统方法对比 | [跨年均值](results/cross_year/mean_metrics.csv) · [跨年差值](results/cross_year/delta_metrics.csv) |
@@ -85,9 +86,28 @@ uv run --locked python -B -c "import sys; sys.path.insert(0, 'src'); import mast
 | 2017，1～20 号 | `data/2017/Dataset/{id}.bmp` | `data/2017/GT/{id}_gt.bmp` |
 | 2019，A 组 1～10 号、B 组 11～20 号 | `data/2019/trackA/Dataset/{id}.bmp` 或 `trackB` 下同名目录 | 对应 Track 的 `GT/{id}.bmp` |
 
+<a id="demo"></a>
+
+## 现场调参演示
+
+1. 在项目根目录完成上面的 `uv sync --locked`。演示还需要 Jupyter 内核，若当前环境缺少内核，执行 `uv pip install --python .venv ipykernel`。
+2. 在 VS Code 中打开项目根目录和 [demo.ipynb](demo.ipynb)，选择项目 `.venv` 的 Python 3.11 内核，首次点击“全部运行”。无需先运行 `master.py` 或 `test2019.py`。
+3. 之后只改“现场调参区”，按 **Shift+Enter** 即可重新计算。每次运行一种方法和一组参数。
+
+| 参数 | 用法 |
+|---|---|
+| `YEAR`、`IMAGE_IDS` | 年份选 2017 或 2019。单页用 `[3]`，多页用 `[17,4,20]`，全部用 `range(1,21)`。编号限 1～20，按填写顺序处理，不可重复 |
+| `METHOD` | `"otsu"` 自动定阈值，`"sauvola"` 和 `"wolf"` 分别读取 `SAUVOLA_CONFIG` 和 `WOLF_CONFIG`。窗口边长取不小于 3 的奇数 |
+| `STEPS` | `[]` 只看原始二值图。可单独运行 `["area"]` 或 `["closing"]`，也可用 `["area","closing"]` 或 `["closing","area"]` 比较两种顺序 |
+| `SHOW_PAGES`、`SAVE_RESULTS` | 前者控制逐页表格和图版，后者控制文件保存。只看均值时两者都设为 `False`，仍可看到运行进度 |
+
+每次均按所选页面、处理阶段计算均值。2019 年按实际选到的 Track 分组，并额外给出所选全部页面的 Overall。只选一个 Track 时，两行的数值相同。
+
+`SAVE_RESULTS=True` 时会新建 `results/demo/时间_年份_方法/`，保存逐页和均值 CSV、二值图、误差图及对照图。该目录由 Git 忽略。Notebook 本身可提交，保存到 Notebook 单元格中的输出也会随文件保留。
+
 ## 三种传统方法的复现方式
 
-只核对现有统计时使用方式 1，只验证最终方法时使用方式 2，重做全部质量实验时使用方式 3。计时单独运行，见方式 4。重跑会改写仓库已跟踪的文件，建议在单独副本中操作。
+只核对现有统计时使用方式 1，只验证最终方法时使用方式 2，重做全部质量实验时使用方式 3。计时和页面特征统计可单独运行，分别见方式 4 和 5。重跑会改写仓库已跟踪的文件，建议在单独副本中操作。
 
 ### 1. 从现有逐页指标更新汇总
 
@@ -149,10 +169,21 @@ uv run --locked python -B src/timing.py
 
 [timing.py](src/timing.py) 从参数表恢复配置，对每页重新执行二值化和指定的后处理，写入 [四份计时表](results/timing/)。2017 年共 4,420 条逐页记录，2019 年共 60 条。CSV 用秒记录，换算成毫秒需乘 1,000。复测时耗时会随硬件和系统负载变化。
 
+### 5. 补充页面特征统计
+
+下面的命令从原图和 GT 生成[逐页特征和分组均值](results/README.md#page-features)，无需已有实验输出。
+
+```powershell
+uv run --locked python -B src/page_features.py
+```
+
+[page_features.py](src/page_features.py) 使用选定的 Wolf 窗口 31 计算每页的最小灰度和最大局部标准差。修改 Notebook 的演示参数不会改动这两份表。
+
 ### 实现与复现核对
 
 - [局部统计](src/sauvola.py) 采用灰度与平方灰度积分图，每行批量计算所有列，边缘窗口按实际覆盖的像素数求均值和总体标准差。[Wolf](src/wolf.py) 复用相同的统计函数。
 - [DRD](src/metrics.py) 分别对 GT 白色、黑色掩码做 5×5 距离加权滤波，在 FP、FN 位置取值。图外权重贡献为零。分母通过完整的 8×8 块内最小值和最大值统计，右侧和底部的不足整块部分舍弃。
+- [前景评价](src/metrics.py) 中 Precision、Recall 和 F 各自遇到分母为零时，该项记为 0。调参导致预测全白时，演示会提示图号和处理阶段，并继续统计该页。
 - 本次从原图重跑后，两年共 4,480 张二值图和对应误差图均与优化前一致。局部标准差、阈值和 DRD 存在浮点舍入差异，DRD 最大绝对差小于 2×10⁻¹⁰。计时只针对当前实现，未做优化前后速度对比。
 
 <details>

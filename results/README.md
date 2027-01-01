@@ -2,7 +2,7 @@
 
 [项目说明与复现命令](../README.md) · [2017 处理前后](final_2017/mean_metrics.csv) · [2019 分组结果](test2019/mean_metrics.csv) · [跨年均值](cross_year/mean_metrics.csv) · [跨年差值](cross_year/delta_metrics.csv)
 
-本目录收录 Otsu、Sauvola 和 Wolf 的实验结果。[计时数据](#timing)包括三种传统方法的逐页记录和分组均值。SauvolaNet 的输出和推理计时见[独立实验说明](../SauvolaNet/README.md)。文中行数不计表头，链接均相对于本目录。
+本目录收录 Otsu、Sauvola 和 Wolf 的实验结果。[计时数据](#timing)包括三种传统方法的逐页记录和分组均值。[页面特征](#page-features)提供两年的图像尺寸、GT 统计、灰度分布与 Wolf 统计量。SauvolaNet 的输出和推理计时见[独立实验说明](../SauvolaNet/README.md)。文中行数不计表头，链接均相对于本目录。
 
 ## 1. 写报告用的表格
 
@@ -99,6 +99,35 @@
 
 上表单位为毫秒/页。每组从灰度图开始独立计时，含算法内部检查及少量参数准备。读图、灰度化、评价（含 DRD）、绘图和保存均排除。计算后处理占比时应取同一行的各阶段时间，避免用两次独立测量的差值估计。复测命令见[项目说明](../README.md)。
 
-## 5. 仓库收录范围
+<a id="page-features"></a>
 
-本目录提交 562 份 CSV（含四份计时表）、520 张 PNG 和 2 份 NPZ（[直方图](initialization/DIBCO2017_histograms.npz)、[Otsu 阈值及类间方差](otsu/otsu_thresholds_variances.npz)），合计约 199 MiB。完整重跑的本地目录还包含其余参数的图版及 40 份局部统计矩阵。需要其他图版时可按[项目说明](../README.md)复现相应阶段。
+## 5. 数据集几何与算法统计特征
+
+[逐页特征表](page_features/page_features.csv) 共 40 行，每页一行。[分组均值表](page_features/group_mean_features.csv) 共 4 行，分别为 2017 Overall、2019 A、2019 B、2019 Overall。两份表由 [page_features.py](../src/page_features.py) 从原图和 GT 生成。
+
+| 字段 | 定义及单位 |
+|---|---|
+| `width`、`height`、`pixels` | 宽、高和整页像素数，`pixels = width × height` |
+| `gt_fg_pixels`、`gt_fg_ratio` | GT 黑色文字像素数及其占整页像素的比例 |
+| `gt_cc_count`、`gt_cc_median_area` | GT 前景的 8 连通域数量和各连通域面积的中位数，面积单位为像素 |
+| `gt_lt37_pixels`、`gt_lt37_pixel_ratio` | 面积严格小于 37 的 GT 前景块所含的文字像素数及其占 **GT 全部文字像素** 的比例 |
+| `gt_median_stroke_width` | 由 GT 内部距离变换的局部极大值估计的笔宽中位数，单位为原图像素 |
+| `fg_gray_mean`、`bg_gray_mean` | 用 GT 划分原图灰度，分别求文字与背景的平均灰度 |
+| `hist_overlap` | 前景、背景各自归一化为总和为 1 的灰度直方图，逐灰度级取两者较小值后求和，范围 0～1。与第 3 节用整页像素数归一化的图版口径不同 |
+| `wolf_w_size`、`M`、`s_max` | Wolf 窗口边长 31、该页最小灰度、该页所有窗口中最大的局部总体标准差 |
+
+汇总表中的 `mean_` 列对逐页特征等权平均。中位面积和笔宽先逐页取中位数，再对各页求均值。与质量表合并时，先按年份选择相应数据，2017 年按 `image_id` 匹配，2019 年按 `track` 和 `image_id` 匹配。每页特征会对应多个算法或阶段，统计页面分布时直接使用逐页特征表。
+
+## 6. 本地演示与仓库收录范围
+
+[演示入口](../demo.ipynb) 的[使用说明](../README.md#demo)列出了选页、算法和后处理参数。开启保存后，每次在 `results/demo/时间_年份_方法/` 生成以下文件。
+
+| 文件 | 内容 |
+|---|---|
+| `metric_records.csv` | 每页每阶段一行，含当时的参数、TP、FP、FN、TN 和五项评价指标 |
+| `mean_metrics.csv` | 按阶段和分组给出所选页数及五项均值。2019 年 Overall 只覆盖本次选页，即便只选一个 Track 也会生成 |
+| `图号_阶段_binary.png`、`图号_阶段_errormap.png`、`comparison_图号.png` | 各阶段二值图、误差图和每页一张的对照图 |
+
+`results/demo/` 整个目录由 Git 忽略。演示可任意选页和改参数，报告中的正式结果以第 1 节为准。
+
+正式结果的收录范围为 564 份 CSV（含四份计时表和两份页面特征表）、520 张 PNG 和 2 份 NPZ（[直方图](initialization/DIBCO2017_histograms.npz)、[Otsu 阈值及类间方差](otsu/otsu_thresholds_variances.npz)），合计约 199 MiB。完整重跑的本地目录还包含其余参数的图版及 40 份局部统计矩阵。需要其他图版时可按[项目说明](../README.md)复现相应阶段。
