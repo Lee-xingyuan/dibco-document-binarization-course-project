@@ -126,8 +126,9 @@ def get_drd_weights_matrix():
     dist_daoshu_norm=dist_daoshu/total
     return dist_daoshu_norm
 
-def get_nubn(gt):
+def get_nubn_slow(gt): #旧版本
     """
+    这是旧版本，采用暴力模拟方式实现
     输入单个gt图像
     返回非均匀图像块数量(8*8)
     """
@@ -143,7 +144,37 @@ def get_nubn(gt):
                 count+=1
     return count
 
-def drd(pred,gt):
+def get_nubn(gt):
+    """
+    输入单个gt图像
+    返回非均匀图像块数量(8*8)
+    采用向量化技巧优化计算效率
+    """
+    height,width=gt.shape
+    row_number=height//NUBN_BLOCK_SIZE
+    col_num=width//NUBN_BLOCK_SIZE
+    valid_gt=gt[:row_number*NUBN_BLOCK_SIZE,:col_num*NUBN_BLOCK_SIZE] #截取完整的部分，不完整部分直接丢掉
+    #通过reshape划分为(块间行，块内行，块间列，块内列)，这样就直接划分好了块
+    blocks=valid_gt.reshape(
+        row_number,
+        NUBN_BLOCK_SIZE,
+        col_num,
+        NUBN_BLOCK_SIZE,
+    )
+    #取每个块的最值，这里返回的维度是(块间行，块间列)
+    block_min=blocks.min(axis=(1,3))
+    block_max=blocks.max(axis=(1,3))
+
+    diff_mask=block_min!=block_max
+    count=np.count_nonzero(diff_mask)
+    return count
+
+
+def drd_slow(pred,gt): #旧版本
+    """
+    这是一个旧版本实现
+    底层计算采用暴力模拟方式
+    """
 
     error_mask=pred!=gt
     error_pos_y,error_pos_x=np.nonzero(error_mask) #获得所有错误像素的坐标
@@ -171,10 +202,43 @@ def drd(pred,gt):
         drd_k=np.sum(weight_matrix*diff_mask)
         drd_k_sum+=drd_k
 
-    nubn_number=get_nubn(gt)
+    nubn_number=get_nubn_slow(gt)
     assert nubn_number>0
 
     return drd_k_sum/nubn_number
+
+def drd(pred,gt):
+    """
+    计算drd
+    采用滤波方法和向量化技巧优化计算效率
+    """
+    weight_matrix=get_drd_weights_matrix()
+    confusion_masks=get_confusion_mask(pred,gt) #错误方式只可能是fp或fn
+    fp_mask=confusion_masks["fp"]
+    fn_mask=confusion_masks["fn"]
+    gt_white=(gt==255).astype(np.uint8) #注意这里实际上把值域变成了{0,1}
+    gt_black=(gt==0).astype(np.uint8)
+
+    white_weight=cv2.filter2D(
+        gt_white,
+        cv2.CV_64F, #可以简单理解为float64
+        weight_matrix,
+        borderType=cv2.BORDER_CONSTANT, #默认填充0，即边界处不完整时视不完整区域贡献为0；与旧版本实现逻辑一致
+    )
+    black_weight=cv2.filter2D(
+        gt_black,
+        cv2.CV_64F, #可以简单理解为float64
+        weight_matrix,
+        borderType=cv2.BORDER_CONSTANT, #默认填充0，即边界处不完整时视不完整区域贡献为0；与旧版本实现逻辑一致
+    )
+
+    fp_drd_sum=np.sum(white_weight[fp_mask])
+    fn_drd_sum=np.sum(black_weight[fn_mask])
+
+    drd_sum=fp_drd_sum+fn_drd_sum
+    nubn_number=get_nubn(gt)
+    assert nubn_number>0
+    return drd_sum/nubn_number
 
 # -----
 

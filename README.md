@@ -10,6 +10,7 @@
 | 2019 年三种传统方法的分组结果 | [逐页记录](results/test2019/metric_records.csv) · [分组均值](results/test2019/mean_metrics.csv) |
 | 2017 与 2019 的传统方法对比 | [跨年均值](results/cross_year/mean_metrics.csv) · [跨年差值](results/cross_year/delta_metrics.csv) |
 | 参数选择与后处理实验 | [Sauvola 35 组](results/sauvola/grid_mean_metrics.csv) · [Wolf 56 组](results/wolf/grid_mean_metrics.csv) · [后处理各分支](results/postprocess/) |
+| 传统方法的平均单页耗时 | [2017 年 221 组](results/timing/timing_2017_summary.csv) · [2019 年分组与 Overall](results/timing/timing_2019_summary.csv) · [计时范围和筛选方法](results/README.md#timing) |
 | SauvolaNet 的 2019 年测试 | [原始预测](SauvolaNet/output/full_train_20261231_143641_759980/raw/mean_metrics.csv) · [统一后处理](SauvolaNet/output/full_train_20261231_143641_759980/test2019/mean_metrics.csv) · [七联图](SauvolaNet/output/full_train_20261231_143641_759980/test2019/sauvolanet/vis/) |
 
 SauvolaNet 的 [实验说明](SauvolaNet/README.md) 包含训练配置、结果目录和可学习参数分析。可打开 [Notebook](SauvolaNet/notebook/SauvolaNet.ipynb) 查看训练过程和末尾的参数分析。传统方法和网络各自保存结果，便于单独复现。
@@ -43,6 +44,18 @@ SauvolaNet 采用第 10 轮的最佳验证权重。统一后处理后，它在 8
 
 Wolf 在 B 组比 Sauvola 高 2.868 个百分点，在 A 组低 0.099 个百分点。B 组的 [17 号误差图](results/test2019/wolf/errormap/DIBCO2019_trackB_wolf_errormap_017.png)显示纸草纹理误检减少，[11 号误差图](results/test2019/wolf/errormap/DIBCO2019_trackB_wolf_errormap_011.png)则显示了浅色文字的漏检。可在[结果索引](results/README.md)中并排查找三种方法的同页结果。
 
+### 三种传统方法的单页耗时
+
+下表为固定参数、先过滤 37 再做 cross3 闭运算的平均总耗时，单位为毫秒。每页每组配置只测一次，读图、灰度化、评价、绘图和保存均在计时区间外。
+
+| 方法 | 2017（20 页） | 2019 A（10 页） | 2019 B（10 页） | 2019 Overall（20 页） |
+|---|---:|---:|---:|---:|
+| Otsu | 45.47 | 10.25 | 103.69 | 56.97 |
+| Sauvola | 146.01 | 33.10 | 363.74 | 198.42 |
+| Wolf | 146.64 | 32.82 | 365.57 | 199.19 |
+
+Track B 的平均像素数约为 A 的 9.39 倍。Otsu 平均耗时最短，Wolf 在 2019 Overall 上的 F 最高。Wolf 和 Sauvola 的 Overall 耗时相差不到 1 毫秒，单次测量不足以判断两者的稳定速度排名。SauvolaNet 的[单独计时](SauvolaNet/README.md)只覆盖整图推理，未计入统一后处理。
+
 ## 获取项目
 
 首次获取可在 Windows PowerShell 中执行以下命令。使用简短的英文目录有助于 OpenCV 读写图片。
@@ -74,7 +87,7 @@ uv run --locked python -B -c "import sys; sys.path.insert(0, 'src'); import mast
 
 ## 三种传统方法的复现方式
 
-两个脚本的 `main()` 均已启用实验步骤。只需要核对现有统计时使用第一种方式。重跑会改写仓库已跟踪的文件，建议在单独副本中操作。
+只核对现有统计时使用方式 1，只验证最终方法时使用方式 2，重做全部质量实验时使用方式 3。计时单独运行，见方式 4。重跑会改写仓库已跟踪的文件，建议在单独副本中操作。
 
 ### 1. 从现有逐页指标更新汇总
 
@@ -87,7 +100,7 @@ uv run --locked python -B -c "import sys; sys.path.insert(0, 'src'); import test
 
 ### 2. 从原图复现选定参数
 
-以下命令生成 2017 年三种方法处理前后的二值图、误差图和评价表，跳过参数搜索。看到 `FINAL_2017_SUMMARY OK` 后再运行 2019 年测试。DRD 逐个处理错误像素，耗时较长。
+以下命令生成 2017 年三种方法处理前后的二值图、误差图和评价表，跳过参数搜索。看到 `FINAL_2017_SUMMARY OK` 后再运行 2019 年测试。
 
 ```powershell
 @'
@@ -125,6 +138,22 @@ uv run --locked python -B src/test2019.py
 2. [test2019.py](src/test2019.py) 依次运行 2019 年 60 次评价、分组汇总和跨年比较。最后一步依赖 `results/final_2017/mean_metrics.csv`。2019 年逐页表在所有页面处理完后一次写入，中途中断后重新启动会从头运行。
 
 完整输出在本次实验中约占 **3.74 GiB**。Sauvola 默认重算全部 35 组。Wolf 和后处理会复用已满足检查条件的参数组，日志中的 `LOAD` 表示读取已有结果，`RUN` 表示计算。只保留 CSV、缺少二值图的组会重算。存在性检查无法识别过期参数、损坏的文件或缺失的误差图。若要从零运行，请在独立副本中先将已有的 `results/` 另存到项目外，按上述顺序执行。
+
+### 4. 补充计时
+
+仓库已提供六份所需的 `grid_mean_metrics.csv`，分别位于 Sauvola、Wolf 和四个后处理分支中。保留这些表时可直接运行下列命令。若已移走整个结果目录，请先完成方式 3 中的 `master.py`。两个质量实验脚本均不会生成计时表或结果索引。
+
+```powershell
+uv run --locked python -B src/timing.py
+```
+
+[timing.py](src/timing.py) 从参数表恢复配置，对每页重新执行二值化和指定的后处理，写入 [四份计时表](results/timing/)。2017 年共 4,420 条逐页记录，2019 年共 60 条。CSV 用秒记录，换算成毫秒需乘 1,000。复测时耗时会随硬件和系统负载变化。
+
+### 实现与复现核对
+
+- [局部统计](src/sauvola.py) 采用灰度与平方灰度积分图，每行批量计算所有列，边缘窗口按实际覆盖的像素数求均值和总体标准差。[Wolf](src/wolf.py) 复用相同的统计函数。
+- [DRD](src/metrics.py) 分别对 GT 白色、黑色掩码做 5×5 距离加权滤波，在 FP、FN 位置取值。图外权重贡献为零。分母通过完整的 8×8 块内最小值和最大值统计，右侧和底部的不足整块部分舍弃。
+- 本次从原图重跑后，两年共 4,480 张二值图和对应误差图均与优化前一致。局部标准差、阈值和 DRD 存在浮点舍入差异，DRD 最大绝对差小于 2×10⁻¹⁰。计时只针对当前实现，未做优化前后速度对比。
 
 <details>
 <summary>按阶段单独复现灰度图、参数搜索或后处理对照</summary>

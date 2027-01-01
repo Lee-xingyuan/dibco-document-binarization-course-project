@@ -2,7 +2,7 @@
 
 [项目说明与复现命令](../README.md) · [2017 处理前后](final_2017/mean_metrics.csv) · [2019 分组结果](test2019/mean_metrics.csv) · [跨年均值](cross_year/mean_metrics.csv) · [跨年差值](cross_year/delta_metrics.csv)
 
-本目录收录 Otsu、Sauvola 和 Wolf 的实验结果。表格可直接打开。文中行数不计表头，链接均相对于本目录。
+本目录收录 Otsu、Sauvola 和 Wolf 的实验结果。[计时数据](#timing)包括三种传统方法的逐页记录和分组均值。SauvolaNet 的输出和推理计时见[独立实验说明](../SauvolaNet/README.md)。文中行数不计表头，链接均相对于本目录。
 
 ## 1. 写报告用的表格
 
@@ -70,6 +70,35 @@
 - 两种联合顺序各使用四种核和面积 5、10、17、37。比较顺序时读取先过滤分支的 `delta_f_measure_closing_then_area`，正值表示同参数下先过滤的 F 更高。
 - 每个参数目录的 `metric_records.csv` 是逐页记录，`mean_metrics.csv` 是该组的平均指标。网格表已经汇总这些记录，统计时只选一个层级。
 
-## 4. 仓库收录范围
+<a id="timing"></a>
 
-本次发布包含 558 份 CSV、520 张 PNG 和 2 份 NPZ（[直方图](initialization/DIBCO2017_histograms.npz)、[Otsu 阈值及类间方差](otsu/otsu_thresholds_variances.npz)），合计约 198 MiB。未选中参数组的图片通常只在完整运行后生成，大型局部统计矩阵也仅保留在运行机器上。需要其他图版时可按[项目说明](../README.md)复现相应阶段。
+## 4. 计时记录与筛选方法
+
+| 数据集 | 逐页计时 | 参数组均值 | 核对依据 |
+|---|---|---|---|
+| 2017 | [4,420 行](timing/timing_2017_records.csv) | [221 行](timing/timing_2017_summary.csv) | 每组 20 页，track 为 Overall |
+| 2019 | [60 行](timing/timing_2019_records.csv) | [9 行](timing/timing_2019_summary.csv) | A、B 各 10 页，Overall 由 20 页直接计算，每种方法各 3 行 |
+
+**字段与单位。** 每张图每组配置执行一次。逐页表中的 `binarize_time`、`area_time`、`closing_time` 分别为二值化、面积过滤、闭运算的秒数，未执行的步骤记 0。`total_time` 是三者之和。汇总列加前缀 `mean_`，`image_count` 给出页数。显示为毫秒时乘 1,000，先求均值再舍入。
+
+| 2017 年 stage | 配置数 | 筛选与对照 |
+|---|---:|---|
+| `raw` | 92 | Otsu 1 组、Sauvola 35 组、Wolf 56 组。选定参数见上文 |
+| `remove_small_components` | 21 | 每种方法 7 档，面积 1 的原始对照计入 raw |
+| `repair_broken_strokes` | 12 | 每种方法 4 种核，原始对照计入 raw |
+| `closing_then_area` | 48 | 每种方法 4 种核 × 4 档面积，先闭后过滤 |
+| `area_then_closing` | 48 | 同样的组合，先过滤后闭运算 |
+
+**对齐质量和耗时。** 2017 质量表的 `stage=final` 对应计时表的 `stage=area_then_closing`、`min_area=37`、`closing_config_name=cross3`。筛选后再按方法匹配，逐页比较需再按图号匹配。2019 年只测最终方案，按方法和 Track 匹配。空参数表示该方法用不到这一项，分组时需保留空值。
+
+| 最终配置 | 2017 二值化 | 2017 面积过滤 | 2017 闭运算 | 2017 总计 | 2019 Overall 总计 |
+|---|---:|---:|---:|---:|---:|
+| Otsu | 11.27 | 19.99 | 14.21 | 45.47 | 56.97 |
+| Sauvola | 111.50 | 20.35 | 14.16 | 146.01 | 198.42 |
+| Wolf | 112.54 | 19.92 | 14.18 | 146.64 | 199.19 |
+
+上表单位为毫秒/页。每组从灰度图开始独立计时，含算法内部检查及少量参数准备。读图、灰度化、评价（含 DRD）、绘图和保存均排除。计算后处理占比时应取同一行的各阶段时间，避免用两次独立测量的差值估计。复测命令见[项目说明](../README.md)。
+
+## 5. 仓库收录范围
+
+本目录提交 562 份 CSV（含四份计时表）、520 张 PNG 和 2 份 NPZ（[直方图](initialization/DIBCO2017_histograms.npz)、[Otsu 阈值及类间方差](otsu/otsu_thresholds_variances.npz)），合计约 199 MiB。完整重跑的本地目录还包含其余参数的图版及 40 份局部统计矩阵。需要其他图版时可按[项目说明](../README.md)复现相应阶段。

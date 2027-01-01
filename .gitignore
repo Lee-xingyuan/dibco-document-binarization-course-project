@@ -1,9 +1,11 @@
 /.venv/
+/非正式记录文档/
 
 # 默认忽略实验输出，允许 Git 进入子目录查找下方指定的文件。
 /results/**
 !/results/**/
 !/results/README.md
+# 包含 results/timing/ 下的逐页计时和分组汇总。
 !/results/**/*.csv
 
 # 2017 灰度统计与 Otsu 基线
